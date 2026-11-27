@@ -124,8 +124,7 @@ func TestProviderDetection(t *testing.T) {
 		{"both", func(c *Config) { c.Google = googleConfig }, "only one identity provider"},
 		{"incomplete google", func(c *Config) { c.Entra, c.Google = nil, &google.Config{ClientID: "id"} }, "google.client_id and client_secret"},
 		{"missing session secret", func(c *Config) { c.SessionSecret = "" }, "session_secret"},
-		{"short session secret", func(c *Config) { c.SessionSecret = "c2hvcnQ" }, "session_secret"},
-	} {
+		{"short session secret", func(c *Config) { c.SessionSecret = "c2hvcnQ" }, "session_secret"},	} {
 		t.Run(test.name, func(t *testing.T) {
 			config := validConfig()
 			test.change(&config)

@@ -60,6 +60,7 @@ With Google Workspace, replace the `entra` block with:
 - `roles` (required unless `dummy_servers` is true): the available role names, ordered from highest to lowest power. Use at least one unique, non-empty role. Do not include `Disabled` or `none`; `Disabled` is built into the app.
 - `servers` (required unless `dummy_servers` is true): each server needs a unique `name`, plus `hostname`, `connection_user`, and `password`. `port` defaults to `5432`, and `database` defaults to `postgres`. Connections require TLS but do not verify the server certificate. The connection user must be allowed to run the reviewed `CREATE ROLE`, `ALTER ROLE`, `GRANT`, `REVOKE`, and `DROP ROLE` statements.
 - `dummy_servers` (optional): see [DEVELOPMENT.md](DEVELOPMENT.md).
+- `self_signed_cn` (optional): a hostname such as `control.your.org`. When set, the app serves HTTPS on port 8000 instead of HTTP, using a self-signed certificate for that hostname. The certificate is generated in memory at every startup, so browsers show a warning and the certificate changes on each restart; the startup log prints its SHA-256 fingerprint so you can check it. Leave it unset behind a reverse proxy that terminates TLS. Changes take effect only after a restart.
 
 ### How to generate the random session-secret
 

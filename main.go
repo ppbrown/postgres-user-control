@@ -4,6 +4,7 @@ package main
 
 import (
 	"context"
+	"crypto/tls"
 	"flag"
 	"log"
 	"net"
@@ -44,6 +45,17 @@ func main() {
 		log.Fatal(err)
 	}
 	port := listener.Addr().(*net.TCPAddr).Port
-	log.Printf("Listening on all interfaces. Check at http://localhost:%d/", port)
-	log.Fatal(server.Serve(listener))
+	if cfg.SelfSignedCN == "" {
+		log.Printf("Listening on all interfaces. Check at http://localhost:%d/", port)
+		log.Fatal(server.Serve(listener))
+	}
+
+	cert, fingerprint, err := web.SelfSignedCertificate(cfg.SelfSignedCN)
+	if err != nil {
+		log.Fatalf("self-signed certificate: %v", err)
+	}
+	server.TLSConfig = &tls.Config{Certificates: []tls.Certificate{cert}, MinVersion: tls.VersionTLS12}
+	log.Printf("Generated self-signed certificate for %s, SHA-256 fingerprint %s", cfg.SelfSignedCN, fingerprint)
+	log.Printf("Listening with HTTPS on all interfaces. Check at https://%s:%d/", cfg.SelfSignedCN, port)
+	log.Fatal(server.ServeTLS(listener, "", ""))
 }

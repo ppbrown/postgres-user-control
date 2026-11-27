@@ -28,6 +28,9 @@ type Config struct {
 	DummyServers  bool                    `json:"dummy_servers"`
 	Roles         []string                `json:"roles"`
 	Servers       []postgres.ServerConfig `json:"servers"`
+	// SelfSignedCN, when set, makes the app serve HTTPS with a certificate
+	// for this hostname, generated in memory at startup.
+	SelfSignedCN string `json:"self_signed_cn"`
 }
 
 // Load reads and validates the configuration file at path.
@@ -59,6 +62,12 @@ func (c *Config) validate() error {
 		return errors.New("user_domain must be a domain name such as example.com")
 	}
 	c.UserDomain = strings.ToLower(c.UserDomain)
+	if c.SelfSignedCN != "" {
+		if !validDNSName(c.SelfSignedCN, 1) {
+			return errors.New("self_signed_cn must be a hostname such as control.example.com")
+		}
+		c.SelfSignedCN = strings.ToLower(c.SelfSignedCN)
+	}
 	if _, err := auth.ParseSessionSecret(c.SessionSecret); err != nil {
 		return err
 	}
@@ -150,11 +159,17 @@ func equal[T comparable](a, b *T) bool {
 // validUserDomain accepts a bare DNS name: dot-separated labels of letters,
 // digits, and inner hyphens, with at least two labels.
 func validUserDomain(domain string) bool {
+	return validDNSName(domain, 2)
+}
+
+// validDNSName accepts dot-separated labels of letters, digits, and inner
+// hyphens, with at least minLabels labels.
+func validDNSName(domain string, minLabels int) bool {
 	if len(domain) == 0 || len(domain) > 253 {
 		return false
 	}
 	labels := strings.Split(domain, ".")
-	if len(labels) < 2 {
+	if len(labels) < minLabels {
 		return false
 	}
 	for _, label := range labels {
