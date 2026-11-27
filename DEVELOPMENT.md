@@ -8,7 +8,9 @@ If you dont plan on tweaking the code yourself,  you should just skip this file.
 
 Install Go 1.27.2. Local development still signs in through a real provider, so set one up as described in [SECRETS.md](SECRETS.md) and register `http://localhost:8000/auth/callback` as a redirect URI.
 
-For local dummy data, save this JSON to a file in `local/` (which git ignores) after replacing the placeholders. To use Google instead, replace the `entra` block with a `google` block. Add User checks the constructed `<name>@<user_domain>` user with the provider's directory even when `dummy_servers` is enabled; dummy mode only prevents PostgreSQL access.
+For local dummy data, save one of these JSON files in `local/` (which git ignores) and replace the placeholders. Add User checks that the constructed `<name>@<user_domain>` user exists in the provider's directory, even when `dummy_servers` is enabled. Dummy mode only prevents PostgreSQL access.
+
+With Microsoft Entra:
 
 ```json
 {
@@ -22,6 +24,22 @@ For local dummy data, save this JSON to a file in `local/` (which git ignores) a
   "dummy_servers": true
 }
 ```
+
+With Google Workspace:
+
+```json
+{
+  "user_domain": "your.org",
+  "session_secret": "replace-with-base64url-encoded-32-random-bytes",
+  "google": {
+    "client_id": "replace-with-client-id.apps.googleusercontent.com",
+    "client_secret": "replace-with-google-client-secret"
+  },
+  "dummy_servers": true
+}
+```
+
+`hosted_domain` is left out of the Google example, so it defaults to `user_domain`. Only accounts in that Workspace domain can sign in. Add `"hosted_domain": "..."` inside the `google` block if your Workspace's primary domain is different. The Google OAuth client must be of type **Web application**, with `http://localhost:8000/auth/callback` as an authorized redirect URI. Add User also needs the Admin SDK API enabled and directory contact sharing turned on (see [SECRETS.md](SECRETS.md)).
 
 With `dummy_servers: true`, the app uses built-in `fakeprod` and `fakeqa` servers, the `admin`, `readwrite`, and `readonly` roles, and four dummy users in the configured `user_domain`. `partial@your.org` has `readonly` on `fakeprod` and no role on `fakeqa`. Any configured `roles` or `servers` are ignored in this mode.
 

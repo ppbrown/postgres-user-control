@@ -1,19 +1,29 @@
-# Configuration and sign-in
+# SECRETS.md
 
-The app reads its configuration from `/run/secrets/postgres-user-control/config.json` at startup. The `-config` flag selects a different file.
+This file is written from the context of setting up the app to run within kubernetes. 
+It walks you through how to set up the application's configuration as a "Secret" file.
 
-One way to supply it in Kubernetes is to keep the JSON in Azure Key Vault and have External Secrets Operator (ESO) copy it into the `config.json` key of a Kubernetes Secret. Mount that Secret read-only into the pod at `/run/secrets/postgres-user-control`. The examples below name both the Key Vault secret and the Kubernetes Secret `postgres-user-control`; any names will do. Any other way of getting the file into the container works too.
+
+The app reads its configuration from `/run/secrets/postgres-user-control/config.json` at startup, unless the `-config` flag selects a different file.
+
+This is in order to seamlessly integrate with the standard Kubernetes pattern, where config values are secrets mounted to a file.
+
+You can either manually create a secret definition in your cluster, or configure it as an External Secret via ESO, with backend of Azure Key Vault (or AWS Secrets, or Google, etc).
+
+Either way, mount that as `/run/secrets/postgres-user-control`.
 
 ## The configuration file
 
-Choose a sign-in provider by including **either** an `entra` block **or** a `google` block. Exactly one must be present; the app detects the provider from which one it finds.
+Below is the expected format for the configuration information. Remember that the app presumes you are using your enterprise SSO as a basis for allowing people access.
+
+Choose a sign-in provider by including **either** an `entra` block **or** a `google` block in the configuration. Exactly one must be present; the app detects the provider from which one it finds.
 
 With Microsoft Entra:
 
 ```json
 {
   "user_domain": "your.org",
-  "session_secret": "replace-with-base64url-encoded-32-random-bytes",
+  "session_secret": "search-below-for-session-secret",
   "entra": {
     "tenant_id": "11111111-1111-1111-1111-111111111111",
     "client_id": "22222222-2222-2222-2222-222222222222",
@@ -51,7 +61,9 @@ With Google Workspace, replace the `entra` block with:
 - `servers` (required unless `dummy_servers` is true): each server needs a unique `name`, plus `hostname`, `connection_user`, and `password`. `port` defaults to `5432`, and `database` defaults to `postgres`. Connections require TLS but do not verify the server certificate. The connection user must be allowed to run the reviewed `CREATE ROLE`, `ALTER ROLE`, `GRANT`, `REVOKE`, and `DROP ROLE` statements.
 - `dummy_servers` (optional): see [DEVELOPMENT.md](DEVELOPMENT.md).
 
-Generate a session secret in PowerShell:
+### How to generate the random session-secret
+
+For some reason, SSO configs want an app-generated random session secret. Here's the easy way to generate one for your configs.
 
 ```powershell
 $bytes = New-Object byte[] 32
@@ -67,9 +79,18 @@ or in a POSIX shell:
 head -c 32 /dev/urandom | base64 | tr '+/' '-_' | tr -d '=\n'
 ```
 
-### Redirect URI
+### Registering the app with your sign-in provider
 
-The app builds its redirect URI from the request host and scheme, adding `/auth/callback`. Your ingress or reverse proxy must forward the public `Host` header and set `X-Forwarded-Proto: https`. Plain HTTP is accepted only for `localhost`. Register each public `https://<host>/auth/callback` with your provider, plus `http://localhost:8000/auth/callback` for local development.
+Before anyone can sign in, an admin must register this app with your provider: an **app registration** in Microsoft Entra, or an **OAuth client** in Google. The registration gives you the client ID and client secret for the config file. The steps for each provider are in [Microsoft Entra](#microsoft-entra) and [Google Workspace](#google-workspace) below.
+
+In the registration, add a redirect URI for every address people will use to open the app:
+
+- `https://<host>/auth/callback` for each hostname, for example `https://pg-users.your.org/auth/callback`
+- `http://localhost:8000/auth/callback`, if you also run the app locally
+
+If an address is missing, sign-in at that address fails with a "redirect URI mismatch" error.
+
+Behind a reverse proxy or ingress, the proxy must pass through the original `Host` header and set `X-Forwarded-Proto: https`. Without them, sign-in fails with the same error. The app requires HTTPS for every hostname except `localhost`.
 
 ## Microsoft Entra
 
@@ -139,6 +160,3 @@ spec:
 
 Install ESO and configure a SecretStore for your Key Vault separately. Use Rescan Users to apply server and role changes from an updated Secret, or restart the app.
 
-## Upgrading from a configuration with `entra.session_secret`
-
-Earlier versions kept `session_secret` inside the `entra` block. Move it to the top level; the app refuses to start and says so if it is still inside `entra`.
