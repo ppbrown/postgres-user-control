@@ -9,7 +9,10 @@ import (
 	"log"
 	"net"
 	"net/http"
+	"os"
 	"time"
+
+	"golang.org/x/crypto/acme/autocert"
 
 	"bolthole.com/postgres-user-control/internal/config"
 	"bolthole.com/postgres-user-control/internal/web"
@@ -48,6 +51,21 @@ func main() {
 	var cert tls.Certificate
 	var hostname string
 	switch {
+	case cfg.LetsEncryptHost != "":
+		if err := writableDir(letsEncryptCacheDir); err != nil {
+			log.Fatalf("Let's Encrypt cache: %v", err)
+		}
+		manager := &autocert.Manager{
+			Prompt:     autocert.AcceptTOS,
+			HostPolicy: autocert.HostWhitelist(cfg.LetsEncryptHost),
+			Cache:      autocert.DirCache(letsEncryptCacheDir),
+		}
+		// Includes acme-tls/1, so TLS-ALPN-01 challenges use this listener.
+		server.TLSConfig = manager.TLSConfig()
+		server.TLSConfig.MinVersion = tls.VersionTLS12
+		log.Printf("Using Let's Encrypt for %s, cache in %s", cfg.LetsEncryptHost, letsEncryptCacheDir)
+		log.Printf("Listening with HTTPS on all interfaces. Check at https://%s/", cfg.LetsEncryptHost)
+		log.Fatal(server.ServeTLS(listener, "", ""))
 	case cfg.TLSCertFile != "":
 		// Expect a single unified PEM file to hold the certificate chain and the private key.
 		cert, err = tls.LoadX509KeyPair(cfg.TLSCertFile, cfg.TLSCertFile)
@@ -75,4 +93,22 @@ func main() {
 	server.TLSConfig = &tls.Config{Certificates: []tls.Certificate{cert}, MinVersion: tls.VersionTLS12}
 	log.Printf("Listening with HTTPS on all interfaces. Check at https://%s:%d/", hostname, port)
 	log.Fatal(server.ServeTLS(listener, "", ""))
+}
+
+// letsEncryptCacheDir holds the Let's Encrypt account key and certificates.
+// It must be on persistent storage.
+const letsEncryptCacheDir = "/var/lib/postgres-user-control/letsencrypt"
+
+// writableDir creates dir if needed and checks that files can be written
+// in it.
+func writableDir(dir string) error {
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return err
+	}
+	probe, err := os.CreateTemp(dir, ".write-check-")
+	if err != nil {
+		return err
+	}
+	probe.Close()
+	return os.Remove(probe.Name())
 }

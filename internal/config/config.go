@@ -34,6 +34,10 @@ type Config struct {
 	// TLSCertFile, when set, makes the app serve HTTPS with the certificate
 	// chain and private key in this PEM file.
 	TLSCertFile string `json:"tls_cert_file"`
+	// LetsEncryptHost, when set, makes the app serve HTTPS with a
+	// Let's Encrypt certificate for this hostname, obtained and renewed
+	// automatically.
+	LetsEncryptHost string `json:"letsencrypt_host"`
 }
 
 // Load reads and validates the configuration file at path.
@@ -65,14 +69,26 @@ func (c *Config) validate() error {
 		return errors.New("user_domain must be a domain name such as example.com")
 	}
 	c.UserDomain = strings.ToLower(c.UserDomain)
-	if c.SelfSignedCN != "" && c.TLSCertFile != "" {
-		return errors.New("configure only one of self_signed_cn or tls_cert_file")
+	tlsSources := 0
+	for _, set := range []string{c.SelfSignedCN, c.TLSCertFile, c.LetsEncryptHost} {
+		if set != "" {
+			tlsSources++
+		}
+	}
+	if tlsSources > 1 {
+		return errors.New("configure only one of self_signed_cn, tls_cert_file, or letsencrypt_host")
 	}
 	if c.SelfSignedCN != "" {
 		if !validDNSName(c.SelfSignedCN, 1) {
 			return errors.New("self_signed_cn must be a hostname such as control.example.com")
 		}
 		c.SelfSignedCN = strings.ToLower(c.SelfSignedCN)
+	}
+	if c.LetsEncryptHost != "" {
+		if !validDNSName(c.LetsEncryptHost, 2) {
+			return errors.New("letsencrypt_host must be a public hostname such as control.example.com")
+		}
+		c.LetsEncryptHost = strings.ToLower(c.LetsEncryptHost)
 	}
 	if _, err := auth.ParseSessionSecret(c.SessionSecret); err != nil {
 		return err

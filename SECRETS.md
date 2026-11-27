@@ -61,9 +61,13 @@ With Google Workspace, replace the `entra` block with:
 - `servers` (required unless `dummy_servers` is true): each server needs a unique `name`, plus `hostname`, `connection_user`, and `password`. `port` defaults to `5432`, and `database` defaults to `postgres`. Connections require TLS but do not verify the server certificate. The connection user must be allowed to run the reviewed `CREATE ROLE`, `ALTER ROLE`, `GRANT`, `REVOKE`, and `DROP ROLE` statements.
 - `dummy_servers` (optional): see [DEVELOPMENT.md](DEVELOPMENT.md).
 - `self_signed_cn` (optional): serve HTTPS on port 8000 with a self-signed certificate for this hostname, such as `control.your.org`. A new certificate is generated at each startup; its fingerprint is logged.
-- `tls_cert_file` (optional): serve HTTPS on port 8000 with this PEM file, holding the certificate chain followed by the private key (`cat fullchain.pem privkey.pem > tls.pem`). Example: `/run/secrets/postgres-user-control/tls.pem`. Not allowed together with `self_signed_cn`.
+- `tls_cert_file` (optional): serve HTTPS on port 8000 with this PEM file, holding the certificate chain followed by the private key (`cat fullchain.pem privkey.pem > tls.pem`). Example: `/run/secrets/postgres-user-control/tls.pem`.
+- `letsencrypt_host` (optional): serve HTTPS on port 8000 with a Let's Encrypt certificate for this hostname, obtained and renewed automatically. Let's Encrypt must reach the app at `https://<host>/` on public port 443. Certificates are cached in `/var/lib/postgres-user-control/letsencrypt`, which must be persistent storage.
 
-Both TLS settings apply only at startup.
+Set at most one of these TLS settings. They apply only at startup.
+
+Recommended: run the app behind a separate reverse proxy that handles public TLS and handles the SSO based filtering. Set either`self_signed_cn` or `tls_cert_file` in the app config so the proxy-to-app hop is encrypted too. 
+If using self_signed, the certificate changes at each restart, so configure the proxy not to verify the upstream certificate.
 
 ### How to generate the random session-secret
 
