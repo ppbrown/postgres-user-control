@@ -31,6 +31,9 @@ type Config struct {
 	// SelfSignedCN, when set, makes the app serve HTTPS with a certificate
 	// for this hostname, generated in memory at startup.
 	SelfSignedCN string `json:"self_signed_cn"`
+	// TLSCertFile, when set, makes the app serve HTTPS with the certificate
+	// chain and private key in this PEM file.
+	TLSCertFile string `json:"tls_cert_file"`
 }
 
 // Load reads and validates the configuration file at path.
@@ -62,6 +65,9 @@ func (c *Config) validate() error {
 		return errors.New("user_domain must be a domain name such as example.com")
 	}
 	c.UserDomain = strings.ToLower(c.UserDomain)
+	if c.SelfSignedCN != "" && c.TLSCertFile != "" {
+		return errors.New("configure only one of self_signed_cn or tls_cert_file")
+	}
 	if c.SelfSignedCN != "" {
 		if !validDNSName(c.SelfSignedCN, 1) {
 			return errors.New("self_signed_cn must be a hostname such as control.example.com")

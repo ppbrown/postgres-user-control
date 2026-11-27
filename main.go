@@ -45,17 +45,34 @@ func main() {
 		log.Fatal(err)
 	}
 	port := listener.Addr().(*net.TCPAddr).Port
-	if cfg.SelfSignedCN == "" {
+	var cert tls.Certificate
+	var hostname string
+	switch {
+	case cfg.TLSCertFile != "":
+		// Expect a single unified PEM file to hold the certificate chain and the private key.
+		cert, err = tls.LoadX509KeyPair(cfg.TLSCertFile, cfg.TLSCertFile)
+		if err != nil {
+			log.Fatalf("tls_cert_file: %v", err)
+		}
+		hostname = cert.Leaf.Subject.CommonName
+		if len(cert.Leaf.DNSNames) > 0 {
+			hostname = cert.Leaf.DNSNames[0]
+		}
+		log.Printf("Loaded TLS certificate for %s from %s, expires %s", hostname, cfg.TLSCertFile, cert.Leaf.NotAfter.Format(time.DateOnly))
+	case cfg.SelfSignedCN != "":
+		var fingerprint string
+		cert, fingerprint, err = web.SelfSignedCertificate(cfg.SelfSignedCN)
+		if err != nil {
+			log.Fatalf("self-signed certificate: %v", err)
+		}
+		hostname = cfg.SelfSignedCN
+		log.Printf("Generated self-signed certificate for %s, SHA-256 fingerprint %s", hostname, fingerprint)
+	default:
 		log.Printf("Listening on all interfaces. Check at http://localhost:%d/", port)
 		log.Fatal(server.Serve(listener))
 	}
 
-	cert, fingerprint, err := web.SelfSignedCertificate(cfg.SelfSignedCN)
-	if err != nil {
-		log.Fatalf("self-signed certificate: %v", err)
-	}
 	server.TLSConfig = &tls.Config{Certificates: []tls.Certificate{cert}, MinVersion: tls.VersionTLS12}
-	log.Printf("Generated self-signed certificate for %s, SHA-256 fingerprint %s", cfg.SelfSignedCN, fingerprint)
-	log.Printf("Listening with HTTPS on all interfaces. Check at https://%s:%d/", cfg.SelfSignedCN, port)
+	log.Printf("Listening with HTTPS on all interfaces. Check at https://%s:%d/", hostname, port)
 	log.Fatal(server.ServeTLS(listener, "", ""))
 }
