@@ -188,6 +188,7 @@ func TestDirectoryLookup(t *testing.T) {
 			http.NotFound(w, r)
 		case email == "forbidden@your.org":
 			w.WriteHeader(http.StatusForbidden)
+			_, _ = w.Write([]byte(`{"error":{"code":403,"message":"Not Authorized to access this resource/api","status":"PERMISSION_DENIED"}}`))
 		default:
 			_ = json.NewEncoder(w).Encode(map[string]string{"id": "id", "primaryEmail": email})
 		}
@@ -204,7 +205,8 @@ func TestDirectoryLookup(t *testing.T) {
 	if exists, err := provider.UserExists(ctx, "session", "missing@your.org"); err != nil || exists {
 		t.Errorf("missing user = %t, %v", exists, err)
 	}
-	if _, err := provider.UserExists(ctx, "session", "forbidden@your.org"); err == nil || !strings.Contains(err.Error(), "Admin SDK API") {
+	if _, err := provider.UserExists(ctx, "session", "forbidden@your.org"); err == nil || !strings.Contains(err.Error(), "Admin SDK API") ||
+		!strings.Contains(err.Error(), "HTTP 403 PERMISSION_DENIED: Not Authorized to access this resource/api") {
 		t.Errorf("403 error = %v", err)
 	}
 	if exists, err := provider.UserExists(ctx, "session", "stale@your.org"); err != nil || !exists || !refreshed {

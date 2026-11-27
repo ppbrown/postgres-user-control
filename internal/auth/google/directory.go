@@ -66,10 +66,11 @@ func (p *Provider) lookupUser(ctx context.Context, accessToken, email string) (e
 	case http.StatusNotFound:
 		return false, false, nil
 	case http.StatusForbidden:
-		return false, false, errors.New("Directory API user lookup returned HTTP 403: enable the Admin SDK API in the Google Cloud project, " +
-			"and turn on directory contact sharing in the Workspace admin console")
+		return false, false, fmt.Errorf("%s (check that the Admin SDK API is enabled in the Google Cloud project, "+
+			"and that directory contact sharing is on in the Workspace admin console)",
+			oidc.APIFailure("Directory API user lookup", response.StatusCode, response.Body))
 	default:
-		return false, false, fmt.Errorf("Directory API user lookup returned HTTP %d", response.StatusCode)
+		return false, false, errors.New(oidc.APIFailure("Directory API user lookup", response.StatusCode, response.Body))
 	}
 	var result struct {
 		ID           string `json:"id"`

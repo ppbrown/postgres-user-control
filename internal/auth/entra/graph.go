@@ -59,7 +59,7 @@ func (p *Provider) lookupGraphUser(ctx context.Context, accessToken, email strin
 	case http.StatusNotFound:
 		return false, false, nil
 	default:
-		return false, false, fmt.Errorf("Microsoft Graph user lookup returned HTTP %d", response.StatusCode)
+		return false, false, errors.New(oidc.APIFailure("Microsoft Graph user lookup", response.StatusCode, response.Body))
 	}
 	var result struct {
 		ID                string `json:"id"`

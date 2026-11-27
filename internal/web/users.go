@@ -63,7 +63,8 @@ func (a *app) addUserPreview(w http.ResponseWriter, r *http.Request) {
 	exists, err := a.auth.UserExists(r.Context(), email)
 	if err != nil {
 		log.Printf("verify %s user: %v", providerName, err)
-		render(w, http.StatusServiceUnavailable, "add-user.html", a.addUserFormData(r, values[0], "Unable to verify this "+providerName+" user. Try again, or sign out and sign in again.", r.PostForm))
+		render(w, http.StatusServiceUnavailable, "add-user.html", a.addUserFormData(r, values[0],
+			"Unable to verify this "+providerName+" user: "+err.Error()+". Try again, or sign out and sign in again.", r.PostForm))
 		return
 	}
 	if !exists {
