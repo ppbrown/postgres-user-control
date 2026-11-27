@@ -20,7 +20,7 @@ func APIFailure(api string, status int, body io.Reader) string {
 		} `json:"error"`
 	}
 	summary := fmt.Sprintf("%s returned HTTP %d", api, status)
-	if err := json.NewDecoder(io.LimitReader(body, 16<<10)).Decode(&failure); err != nil {
+	if err := json.NewDecoder(io.LimitReader(body, 32<<10)).Decode(&failure); err != nil {
 		return summary
 	}
 	code := failure.Error.Status

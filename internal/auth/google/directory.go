@@ -16,12 +16,8 @@ import (
 // UserExists looks the user up with the Admin SDK Directory API. It uses
 // viewType=domain_public, which ordinary (non-admin) users may call when
 // Workspace directory contact sharing is enabled. A 401 triggers one token
-// refresh and retry. With directory_lookup off, the app has no Directory API
-// access, so every address is reported as existing.
+// refresh and retry.
 func (p *Provider) UserExists(ctx context.Context, sessionID, email string) (bool, error) {
-	if !p.config.DirectoryLookup {
-		return true, nil
-	}
 	accessToken, err := p.tokens.AccessToken(ctx, sessionID, false, p.refresh)
 	if err != nil {
 		return false, err
