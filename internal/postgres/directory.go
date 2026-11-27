@@ -1,11 +1,10 @@
-package main
+package postgres
 
 import (
 	"context"
 	"fmt"
 	"net"
 	"net/url"
-	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -14,7 +13,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-const postgresUsersQuery = `
+const usersQuery = `
 SELECT account.rolname, account.rolcanlogin, COALESCE(granted.rolname, '')
 FROM pg_roles AS account
 LEFT JOIN pg_roles AS granted
@@ -23,32 +22,28 @@ LEFT JOIN pg_roles AS granted
 WHERE lower(right(account.rolname::text, length($2::text) + 1)) = '@' || $2::text
 ORDER BY account.rolname`
 
-type postgresServer struct {
-	name string
-	pool *pgxpool.Pool
+// ServerConfig is one entry of the "servers" configuration array.
+type ServerConfig struct {
+	Name           string `json:"name"`
+	Hostname       string `json:"hostname"`
+	Port           uint16 `json:"port"`
+	Database       string `json:"database"`
+	ConnectionUser string `json:"connection_user"`
+	Password       string `json:"password"`
 }
 
-type postgresAction struct {
-	Server     string   `json:"server"`
-	Statements []string `json:"statements"`
-}
-
-type postgresApplyResult struct {
+// ApplyResult reports how far a multi-server apply got.
+type ApplyResult struct {
 	AppliedServers      []string
 	FailedServer        string
 	NotAttemptedServers []string
-	OutcomeUncertain    bool
-	Refreshed           bool
+	OutcomeUncertain    bool // the failed server's commit returned an error
+	Refreshed           bool // the in-memory directory was rescanned afterwards
 }
 
-type postgresDirectory struct {
-	servers  []postgresServer
-	roles    []string
-	domain   string
-	priority map[string]int
-	scanMu   sync.Mutex
-	mu       sync.RWMutex
-	users    []user
+type server struct {
+	name string
+	pool *pgxpool.Pool
 }
 
 type databaseRole struct {
@@ -57,24 +52,38 @@ type databaseRole struct {
 	group    string
 }
 
-func newPostgresDirectory(servers []serverConfig, roles []string, domain string) (*postgresDirectory, error) {
-	directory := &postgresDirectory{roles: roles, domain: domain, priority: make(map[string]int, len(roles))}
+// Directory is the live set of managed users across the configured servers.
+// It serves reads from memory; Rescan reloads it from PostgreSQL.
+type Directory struct {
+	servers  []server
+	roles    []string
+	domain   string
+	priority map[string]int
+	scanMu   sync.Mutex
+	mu       sync.RWMutex
+	users    []User
+}
+
+// NewDirectory creates connection pools for the servers. It does not connect
+// or scan until Rescan is called. roles are ordered from highest to lowest.
+func NewDirectory(servers []ServerConfig, roles []string, domain string) (*Directory, error) {
+	directory := &Directory{roles: roles, domain: domain, priority: make(map[string]int, len(roles))}
 	for index, role := range roles {
 		directory.priority[role] = index
 	}
-	for _, server := range servers {
-		port := server.Port
+	for _, config := range servers {
+		port := config.Port
 		if port == 0 {
 			port = 5432
 		}
-		database := server.Database
+		database := config.Database
 		if database == "" {
 			database = "postgres"
 		}
 		address := url.URL{
 			Scheme: "postgres",
-			User:   url.UserPassword(server.ConnectionUser, server.Password),
-			Host:   net.JoinHostPort(server.Hostname, strconv.Itoa(int(port))),
+			User:   url.UserPassword(config.ConnectionUser, config.Password),
+			Host:   net.JoinHostPort(config.Hostname, strconv.Itoa(int(port))),
 			Path:   "/" + database,
 		}
 		options := url.Values{"sslmode": {"require"}, "sslrootcert": {""}}
@@ -82,33 +91,37 @@ func newPostgresDirectory(servers []serverConfig, roles []string, domain string)
 		poolConfig, err := pgxpool.ParseConfig(address.String())
 		if err != nil {
 			directory.Close()
-			return nil, fmt.Errorf("server %q: invalid PostgreSQL connection settings", server.Name)
+			return nil, fmt.Errorf("server %q: invalid PostgreSQL connection settings", config.Name)
 		}
 		poolConfig.MaxConns = 2
 		poolConfig.ConnConfig.ConnectTimeout = 5 * time.Second
 		pool, err := pgxpool.NewWithConfig(context.Background(), poolConfig)
 		if err != nil {
 			directory.Close()
-			return nil, fmt.Errorf("server %q: create PostgreSQL pool: %w", server.Name, err)
+			return nil, fmt.Errorf("server %q: create PostgreSQL pool: %w", config.Name, err)
 		}
-		directory.servers = append(directory.servers, postgresServer{name: server.Name, pool: pool})
+		directory.servers = append(directory.servers, server{name: config.Name, pool: pool})
 	}
 	return directory, nil
 }
 
-func (d *postgresDirectory) Close() {
+// Close closes all connection pools.
+func (d *Directory) Close() {
 	for _, server := range d.servers {
 		server.pool.Close()
 	}
 }
 
-func (d *postgresDirectory) ListUsers(context.Context) ([]user, error) {
+// ListUsers returns the users from the last scan.
+func (d *Directory) ListUsers(context.Context) ([]User, error) {
 	d.mu.RLock()
 	defer d.mu.RUnlock()
 	return d.users, nil
 }
 
-func (d *postgresDirectory) Rescan(ctx context.Context) error {
+// Rescan reloads all users from every server, replacing the directory only if
+// every server succeeds.
+func (d *Directory) Rescan(ctx context.Context) error {
 	d.scanMu.Lock()
 	defer d.scanMu.Unlock()
 	users, err := d.scanUsers(ctx)
@@ -119,8 +132,10 @@ func (d *postgresDirectory) Rescan(ctx context.Context) error {
 	return nil
 }
 
-func (d *postgresDirectory) Apply(ctx context.Context, actions []postgresAction) (postgresApplyResult, error) {
-	result := postgresApplyResult{}
+// Apply runs each action in its own transaction, in order, stopping at the
+// first failure. Servers that were changed are rescanned afterwards.
+func (d *Directory) Apply(ctx context.Context, actions []Action) (ApplyResult, error) {
+	result := ApplyResult{}
 	if len(actions) == 0 {
 		return result, fmt.Errorf("no PostgreSQL actions supplied")
 	}
@@ -145,7 +160,7 @@ func (d *postgresDirectory) Apply(ctx context.Context, actions []postgresAction)
 			applyErr = fmt.Errorf("server %q has no SQL statements", action.Server)
 			break
 		}
-		uncertain, err := executePostgresAction(applyContext, server, action)
+		uncertain, err := execute(applyContext, server, action)
 		if err != nil {
 			result.FailedServer = action.Server
 			result.NotAttemptedServers = actionServerNames(actions[index+1:])
@@ -174,7 +189,7 @@ func (d *postgresDirectory) Apply(ctx context.Context, actions []postgresAction)
 	return result, nil
 }
 
-func actionServerNames(actions []postgresAction) []string {
+func actionServerNames(actions []Action) []string {
 	names := make([]string, 0, len(actions))
 	for _, action := range actions {
 		names = append(names, action.Server)
@@ -182,7 +197,7 @@ func actionServerNames(actions []postgresAction) []string {
 	return names
 }
 
-func (d *postgresDirectory) refreshAppliedState(ctx context.Context, result postgresApplyResult) error {
+func (d *Directory) refreshAppliedState(ctx context.Context, result ApplyResult) error {
 	serverNames := append([]string(nil), result.AppliedServers...)
 	if result.OutcomeUncertain && result.FailedServer != "" {
 		serverNames = append(serverNames, result.FailedServer)
@@ -207,17 +222,17 @@ func (d *postgresDirectory) refreshAppliedState(ctx context.Context, result post
 	return nil
 }
 
-func (d *postgresDirectory) replaceUsers(users []user) {
+func (d *Directory) replaceUsers(users []User) {
 	d.mu.Lock()
 	d.users = users
 	d.mu.Unlock()
 }
 
-func (d *postgresDirectory) replaceServerUsers(serverName string, serverUsers []user) {
+func (d *Directory) replaceServerUsers(serverName string, serverUsers []User) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 
-	users := make(map[string]*user, len(d.users)+len(serverUsers))
+	users := make(map[string]*User, len(d.users)+len(serverUsers))
 	for _, existing := range d.users {
 		roles := make(map[string]string, len(existing.Roles))
 		for name, role := range existing.Roles {
@@ -226,7 +241,7 @@ func (d *postgresDirectory) replaceServerUsers(serverName string, serverUsers []
 			}
 		}
 		if len(roles) > 0 {
-			candidate := user{Email: existing.Email, Roles: roles}
+			candidate := User{Email: existing.Email, Roles: roles}
 			users[strings.ToLower(existing.Email)] = &candidate
 		}
 	}
@@ -234,7 +249,7 @@ func (d *postgresDirectory) replaceServerUsers(serverName string, serverUsers []
 		key := strings.ToLower(scanned.Email)
 		candidate, exists := users[key]
 		if !exists {
-			candidate = &user{Email: scanned.Email, Roles: make(map[string]string)}
+			candidate = &User{Email: scanned.Email, Roles: make(map[string]string)}
 			users[key] = candidate
 		}
 		candidate.Roles[serverName] = scanned.Roles[serverName]
@@ -242,16 +257,16 @@ func (d *postgresDirectory) replaceServerUsers(serverName string, serverUsers []
 	d.users = sortedUsers(users)
 }
 
-func (d *postgresDirectory) server(name string) (postgresServer, bool) {
+func (d *Directory) server(name string) (server, bool) {
 	for _, server := range d.servers {
 		if server.name == name {
 			return server, true
 		}
 	}
-	return postgresServer{}, false
+	return server{}, false
 }
 
-func executePostgresAction(ctx context.Context, server postgresServer, action postgresAction) (bool, error) {
+func execute(ctx context.Context, server server, action Action) (bool, error) {
 	transaction, err := server.pool.Begin(ctx)
 	if err != nil {
 		return false, fmt.Errorf("server %q: begin transaction: %w", server.name, err)
@@ -272,11 +287,11 @@ func executePostgresAction(ctx context.Context, server postgresServer, action po
 	return false, nil
 }
 
-func (d *postgresDirectory) scanUsers(ctx context.Context) ([]user, error) {
+func (d *Directory) scanUsers(ctx context.Context) ([]User, error) {
 	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
 
-	users := make(map[string]*user)
+	users := make(map[string]*User)
 	for _, server := range d.servers {
 		serverUsers, err := d.scanServerUsers(ctx, server)
 		if err != nil {
@@ -286,7 +301,7 @@ func (d *postgresDirectory) scanUsers(ctx context.Context) ([]user, error) {
 			key := strings.ToLower(scanned.Email)
 			candidate, exists := users[key]
 			if !exists {
-				candidate = &user{Email: scanned.Email, Roles: make(map[string]string)}
+				candidate = &User{Email: scanned.Email, Roles: make(map[string]string)}
 				users[key] = candidate
 			}
 			candidate.Roles[server.name] = scanned.Roles[server.name]
@@ -295,9 +310,9 @@ func (d *postgresDirectory) scanUsers(ctx context.Context) ([]user, error) {
 	return sortedUsers(users), nil
 }
 
-func (d *postgresDirectory) scanServerUsers(ctx context.Context, server postgresServer) ([]user, error) {
-	users := make(map[string]*user)
-	rows, err := server.pool.Query(ctx, postgresUsersQuery, d.roles, d.domain)
+func (d *Directory) scanServerUsers(ctx context.Context, server server) ([]User, error) {
+	users := make(map[string]*User)
+	rows, err := server.pool.Query(ctx, usersQuery, d.roles, d.domain)
 	if err != nil {
 		return nil, fmt.Errorf("server %q: query roles: %w", server.name, err)
 	}
@@ -307,13 +322,13 @@ func (d *postgresDirectory) scanServerUsers(ctx context.Context, server postgres
 		if err := rows.Scan(&entry.name, &entry.canLogin, &entry.group); err != nil {
 			return nil, fmt.Errorf("server %q: read roles: %w", server.name, err)
 		}
-		if !managedUserName(entry.name, d.domain) {
+		if !ManagedUserName(entry.name, d.domain) {
 			continue
 		}
 		key := strings.ToLower(entry.name)
 		candidate, exists := users[key]
 		if !exists {
-			candidate = &user{Email: entry.name, Roles: map[string]string{server.name: "none"}}
+			candidate = &User{Email: entry.name, Roles: map[string]string{server.name: "none"}}
 			users[key] = candidate
 		}
 		candidate.Roles[server.name] = highestRole(candidate.Roles[server.name], entry, d.priority)
@@ -324,22 +339,8 @@ func (d *postgresDirectory) scanServerUsers(ctx context.Context, server postgres
 	return sortedUsers(users), nil
 }
 
-func sortedUsers(users map[string]*user) []user {
-	result := make([]user, 0, len(users))
-	for _, candidate := range users {
-		result = append(result, *candidate)
-	}
-	sort.Slice(result, func(i, j int) bool {
-		return strings.ToLower(result[i].Email) < strings.ToLower(result[j].Email)
-	})
-	return result
-}
-
-func managedUserName(name, userDomain string) bool {
-	local, domain, found := strings.Cut(name, "@")
-	return found && local != "" && strings.EqualFold(domain, userDomain)
-}
-
+// highestRole keeps whichever of current and entry's role ranks higher.
+// Roles of accounts that cannot log in are ignored.
 func highestRole(current string, entry databaseRole, priority map[string]int) string {
 	index, matched := priority[entry.group]
 	if !entry.canLogin || !matched {
@@ -349,49 +350,4 @@ func highestRole(current string, entry databaseRole, priority map[string]int) st
 		return current
 	}
 	return entry.group
-}
-
-func addUserSQL(email, role string) string {
-	return strings.Join(addUserStatements(email, role), "\n")
-}
-
-func addUserStatements(email, role string) []string {
-	user := quotePostgresIdentifier(email)
-	return []string{
-		fmt.Sprintf("CREATE ROLE %s LOGIN;", user),
-		fmt.Sprintf("ALTER ROLE %s SET log_statement = 'all';", user),
-		fmt.Sprintf("GRANT %s TO %s;", quotePostgresIdentifier(role), user),
-	}
-}
-
-func changeUserRoleSQL(email, current, proposed string) string {
-	return strings.Join(changeUserRoleStatements(email, current, proposed), "\n")
-}
-
-func changeUserRoleStatements(email, current, proposed string) []string {
-	user := quotePostgresIdentifier(email)
-	statements := make([]string, 0, 2)
-	if current != "none" {
-		statements = append(statements, fmt.Sprintf("REVOKE %s FROM %s;", quotePostgresIdentifier(current), user))
-	}
-	if proposed != "none" {
-		statements = append(statements, fmt.Sprintf("GRANT %s TO %s;", quotePostgresIdentifier(proposed), user))
-	}
-	return statements
-}
-
-func deleteUserSQL(email string) string {
-	return strings.Join(deleteUserStatements(email), "\n")
-}
-
-func deleteUserStatements(email string) []string {
-	return []string{fmt.Sprintf("DROP ROLE %s;", quotePostgresIdentifier(email))}
-}
-
-func (a postgresAction) SQL() string {
-	return strings.Join(a.Statements, "\n")
-}
-
-func quotePostgresIdentifier(identifier string) string {
-	return `"` + strings.ReplaceAll(identifier, `"`, `""`) + `"`
 }

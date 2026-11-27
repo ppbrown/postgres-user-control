@@ -1,5 +1,6 @@
 .git
+.github
 .gitlab-ci.yml
-README.md
-main_test.go
-helm/
+*.md
+**/*_test.go
+local/

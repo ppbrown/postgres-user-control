@@ -4,12 +4,9 @@ RUN apk add --no-cache ca-certificates-bundle
 
 WORKDIR /src
 COPY go.mod go.sum ./
+RUN go mod download
 COPY main.go ./
-COPY auth.go ./
-COPY config.go ./
-COPY postgres.go ./
-COPY templates ./templates
-COPY static ./static
+COPY internal ./internal
 RUN CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" -o /out/postgres-user-control .
 
 FROM scratch

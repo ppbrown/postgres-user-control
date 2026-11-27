@@ -6,18 +6,18 @@ If you dont plan on tweaking the code yourself,  you should just skip this file.
 
 # Requirements
 
-Install Go 1.27.2. For local dummy data, save this JSON to a local file after replacing the Entra placeholders. Register `http://localhost:8000/auth/callback` as a Web redirect URI in the Entra app registration.
+Install Go 1.27.2. Local development still signs in through a real provider, so set one up as described in [SECRETS.md](SECRETS.md) and register `http://localhost:8000/auth/callback` as a redirect URI.
 
-The app registration also needs the Microsoft Graph delegated permission `User.ReadBasic.All`. The signed-in operator grants or receives consent for this permission during sign-in. Add User verifies the constructed `<name>@<user_domain>` user through Microsoft Graph even when `dummy_servers` is enabled; dummy mode still prevents PostgreSQL access.
+For local dummy data, save this JSON to a file in `local/` (which git ignores) after replacing the placeholders. To use Google instead, replace the `entra` block with a `google` block. Add User checks the constructed `<name>@<user_domain>` user with the provider's directory even when `dummy_servers` is enabled; dummy mode only prevents PostgreSQL access.
 
 ```json
 {
   "user_domain": "your.org",
+  "session_secret": "replace-with-base64url-encoded-32-random-bytes",
   "entra": {
     "tenant_id": "replace-with-tenant-id",
     "client_id": "replace-with-client-id",
-    "client_secret": "replace-with-entra-client-secret-value",
-    "session_secret": "replace-with-base64url-encoded-32-random-bytes"
+    "client_secret": "replace-with-entra-client-secret-value"
   },
   "dummy_servers": true
 }

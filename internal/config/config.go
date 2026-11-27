@@ -1,0 +1,171 @@
+// Package config loads and validates the JSON configuration file, and builds
+// the identity provider it selects.
+package config
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"strings"
+
+	"bolthole.com/postgres-user-control/internal/auth"
+	"bolthole.com/postgres-user-control/internal/auth/entra"
+	"bolthole.com/postgres-user-control/internal/auth/google"
+	"bolthole.com/postgres-user-control/internal/postgres"
+)
+
+// DefaultPath is where the configuration is mounted in a container.
+const DefaultPath = "/run/secrets/postgres-user-control/config.json"
+
+// Config is the whole configuration file. Exactly one of Entra and Google is
+// set; which one is present selects the identity provider.
+type Config struct {
+	UserDomain    string                  `json:"user_domain"`
+	SessionSecret string                  `json:"session_secret"`
+	Entra         *entra.Config           `json:"entra"`
+	Google        *google.Config          `json:"google"`
+	DummyServers  bool                    `json:"dummy_servers"`
+	Roles         []string                `json:"roles"`
+	Servers       []postgres.ServerConfig `json:"servers"`
+}
+
+// Load reads and validates the configuration file at path.
+func Load(path string) (Config, error) {
+	value, err := os.ReadFile(path)
+	if err != nil {
+		return Config{}, fmt.Errorf("read configuration file: %w", err)
+	}
+	var config Config
+	if err := json.Unmarshal(value, &config); err != nil {
+		return Config{}, errors.New("invalid JSON configuration")
+	}
+	var legacy struct {
+		Entra struct {
+			SessionSecret string `json:"session_secret"`
+		} `json:"entra"`
+	}
+	if json.Unmarshal(value, &legacy) == nil && legacy.Entra.SessionSecret != "" {
+		return Config{}, errors.New("move entra.session_secret to a top-level session_secret")
+	}
+	if err := config.validate(); err != nil {
+		return Config{}, err
+	}
+	return config, nil
+}
+
+func (c *Config) validate() error {
+	if !validUserDomain(c.UserDomain) {
+		return errors.New("user_domain must be a domain name such as example.com")
+	}
+	c.UserDomain = strings.ToLower(c.UserDomain)
+	if _, err := auth.ParseSessionSecret(c.SessionSecret); err != nil {
+		return err
+	}
+	switch {
+	case c.Entra != nil && c.Google != nil:
+		return errors.New("configure only one identity provider: entra or google")
+	case c.Entra != nil:
+		if err := c.Entra.Validate(); err != nil {
+			return err
+		}
+	case c.Google != nil:
+		if c.Google.HostedDomain == "" {
+			c.Google.HostedDomain = c.UserDomain
+		}
+		if err := c.Google.Validate(); err != nil {
+			return err
+		}
+	default:
+		return errors.New("configure an identity provider: an entra or google block is required")
+	}
+
+	if c.DummyServers {
+		return nil
+	}
+	if len(c.Roles) == 0 {
+		return errors.New("roles must contain at least one role")
+	}
+	seenRoles := make(map[string]bool, len(c.Roles))
+	for _, role := range c.Roles {
+		key := strings.ToLower(role)
+		if role == "" || strings.TrimSpace(role) != role || key == "none" || key == "disabled" || seenRoles[key] {
+			return fmt.Errorf("invalid or duplicate role %q", role)
+		}
+		seenRoles[key] = true
+	}
+	if len(c.Servers) == 0 {
+		return errors.New("servers must contain at least one server")
+	}
+	seen := make(map[string]bool, len(c.Servers))
+	for _, server := range c.Servers {
+		if server.Name == "" {
+			return errors.New("each server requires a name")
+		}
+		if server.Hostname == "" || server.ConnectionUser == "" || server.Password == "" {
+			return errors.New("each server requires hostname, connection_user, and password when dummy_servers is false")
+		}
+		if seen[server.Name] {
+			return fmt.Errorf("duplicate server name %q", server.Name)
+		}
+		seen[server.Name] = true
+	}
+	return nil
+}
+
+// NewProvider builds the identity provider the configuration selects.
+func NewProvider(c Config) (auth.Provider, error) {
+	switch {
+	case c.Entra != nil:
+		return entra.New(*c.Entra)
+	case c.Google != nil:
+		return google.New(*c.Google)
+	default:
+		return nil, errors.New("no identity provider is configured")
+	}
+}
+
+// NewAuth builds the sign-in service for the configuration.
+func NewAuth(c Config) (*auth.Service, error) {
+	provider, err := NewProvider(c)
+	if err != nil {
+		return nil, err
+	}
+	return auth.NewService(provider, c.SessionSecret)
+}
+
+// SameAuth reports whether two configurations have identical sign-in
+// settings. Sign-in settings cannot change without a restart.
+func SameAuth(a, b Config) bool {
+	return a.SessionSecret == b.SessionSecret && equal(a.Entra, b.Entra) && equal(a.Google, b.Google)
+}
+
+func equal[T comparable](a, b *T) bool {
+	if a == nil || b == nil {
+		return a == b
+	}
+	return *a == *b
+}
+
+// validUserDomain accepts a bare DNS name: dot-separated labels of letters,
+// digits, and inner hyphens, with at least two labels.
+func validUserDomain(domain string) bool {
+	if len(domain) == 0 || len(domain) > 253 {
+		return false
+	}
+	labels := strings.Split(domain, ".")
+	if len(labels) < 2 {
+		return false
+	}
+	for _, label := range labels {
+		if len(label) == 0 || len(label) > 63 || label[0] == '-' || label[len(label)-1] == '-' {
+			return false
+		}
+		for _, r := range label {
+			if !(r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || r == '-') {
+				return false
+			}
+		}
+	}
+	return true
+}
