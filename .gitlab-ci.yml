@@ -1,0 +1,45 @@
+---
+# I dont use this, but if you use gitlab and want to customize things,
+# this is provided as a convenience.
+stages:
+  - test
+  - build
+
+workflow:
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == "main"'
+    - when: never
+
+
+
+test:
+  stage: test
+  image: golang:1.27.2-alpine
+  variables:
+    CGO_ENABLED: "0"
+  script:
+    - go test ./...
+    - go vet ./...
+    - go build ./...
+
+build:
+  stage: build
+  needs: [test]
+  image:
+    name: ghcr.io/osscontainertools/kaniko:v1.28.2-debug
+    entrypoint: [""]
+  before_script:
+    - >-
+      printf '%s' "$CI_REGISTRY_PASSWORD" |
+      /kaniko/executor login "$CI_REGISTRY"
+      -u "$CI_REGISTRY_USER" --password-stdin
+  script:
+    - BUILD_ID="$CI_COMMIT_REF_SLUG-$CI_PIPELINE_ID-$CI_COMMIT_SHA"
+    - IMAGE_TAG="$CI_REGISTRY_IMAGE:$BUILD_ID"
+    - >-
+      /kaniko/executor
+      --context "$CI_PROJECT_DIR"
+      --dockerfile "$CI_PROJECT_DIR/Dockerfile"
+      --build-arg "BUILD_ID=$BUILD_ID"
+      --destination "$IMAGE_TAG"
+    - echo "IMAGE=$IMAGE_TAG"

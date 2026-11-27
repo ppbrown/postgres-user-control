@@ -1,0 +1,13 @@
+{{define "subpage-header"}}
+  <a class="site-header-link" href="/" aria-label="Return to user list">
+  <header class="site-header">
+    <div class="shell header-row">
+      <div>
+        <p class="operator-identity"><span class="operator-label">Signed in as:</span> <span class="operator-email">{{.OperatorEmail}}</span></p>
+        <h1{{if .BuildID}} title="Build ID: {{.BuildID}}"{{end}}>PostgreSQL user control</h1>
+        <p class="header-description">Review human user access across configured servers.</p>
+      </div>
+    </div>
+  </header>
+  </a>
+{{end}}

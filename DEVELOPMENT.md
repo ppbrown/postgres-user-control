@@ -1,0 +1,51 @@
+# Local development
+
+This file describes some tips if you want to tweak this app, and run it in "local only mode" for development purposes.
+
+If you dont plan on tweaking the code yourself,  you should just skip this file.
+
+# Requirements
+
+Install Go 1.27.2. For local dummy data, save this JSON to a local file after replacing the Entra placeholders. Register `http://localhost:8000/auth/callback` as a Web redirect URI in the Entra app registration.
+
+The app registration also needs the Microsoft Graph delegated permission `User.ReadBasic.All`. The signed-in operator grants or receives consent for this permission during sign-in. Add User verifies the constructed `<name>@<user_domain>` user through Microsoft Graph even when `dummy_servers` is enabled; dummy mode still prevents PostgreSQL access.
+
+```json
+{
+  "user_domain": "your.org",
+  "entra": {
+    "tenant_id": "replace-with-tenant-id",
+    "client_id": "replace-with-client-id",
+    "client_secret": "replace-with-entra-client-secret-value",
+    "session_secret": "replace-with-base64url-encoded-32-random-bytes"
+  },
+  "dummy_servers": true
+}
+```
+
+With `dummy_servers: true`, the app uses built-in `fakeprod` and `fakeqa` servers, the `admin`, `readwrite`, and `readonly` roles, and four dummy users in the configured `user_domain`. `partial@your.org` has `readonly` on `fakeprod` and no role on `fakeqa`. Any configured `roles` or `servers` are ignored in this mode.
+
+Start the app with:
+
+```powershell
+go run . -config <path-to-config.json>
+```
+
+Open <http://localhost:8000>. The app normally reads `/run/secrets/postgres-user-control/config.json`; `-config` selects the local file. `GET /healthz` returns `ok`.
+
+Run the Go checks:
+
+```powershell
+go test ./...
+go vet ./...
+```
+
+GitHub Actions ([.github/workflows/ci.yml](.github/workflows/ci.yml)) runs vet, tests, and compilation on pull requests and on pushes to `main` and `v*` tags. For pushes and manual runs it then publishes `ghcr.io/<owner>/<repo>:<ref>-<run id>-<commit sha>`. A `v1.2.3` tag also publishes `1.2.3`, `1.2`, and `latest`. It authenticates with the built-in `GITHUB_TOKEN`, so no secrets are needed.
+
+GitLab CI runs tests, vet, and compilation on pushes to `main`, then uses Kaniko to publish an immutable tag:
+
+```text
+$CI_REGISTRY_IMAGE:main-$CI_PIPELINE_ID-$CI_COMMIT_SHA
+```
+
+CI uses GitLab's predefined `CI_REGISTRY`, `CI_REGISTRY_USER`, `CI_REGISTRY_PASSWORD`, and `CI_REGISTRY_IMAGE`, so it pushes to the project's own container registry with no extra setup. To push to a different registry, set all four as CI/CD variables.

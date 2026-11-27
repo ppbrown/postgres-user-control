@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Add user · PostgreSQL user control</title>
+  <link rel="icon" href="https://bolthole.com/favicon.ico">
+  <link rel="stylesheet" href="/static/app.css">
+  <script src="/static/app.js" defer></script>
+</head>
+<body>
+  {{template "subpage-header" .}}
+  <main class="shell narrow">
+    {{if .DummyMode}}<div class="notice" role="status"><strong>Local mode only:</strong> changes disabled</div>{{end}}
+    <section class="panel" aria-labelledby="add-user-heading">
+      <p class="eyebrow">Directory</p>
+      <h2 id="add-user-heading">Add user</h2>
+      <p>Enter the user name before the fixed <strong>@{{.UserDomain}}</strong> domain.</p>
+      {{if .Error}}<div class="error" role="alert">{{.Error}}</div>{{end}}
+      <form id="add-user-form" action="/users/add/preview" method="post">
+        <label for="user-local">User name</label>
+        <div class="email-input">
+          <input id="user-local" name="local" type="text" value="{{.LocalPart}}" pattern="[A-Za-z]+" title="Use letters A-Z only" autocomplete="off" required>
+          <span aria-hidden="true">@{{.UserDomain}}</span>
+        </div>
+        <div class="add-user-roles">
+          <h3>Database roles</h3>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th scope="col">Database</th><th scope="col">Role</th></tr></thead>
+              <tbody>
+                {{range .ServerRoles}}
+                <tr>
+                  <th scope="row">{{.Name}}</th>
+                  <td>
+                    <select name="role_{{.Name}}" data-add-role aria-label="Role on {{.Name}}">
+                      <option value="none" {{if eq .Role "none"}}selected{{end}}>Disabled</option>
+                      {{$current := .Role}}
+                      {{range $.AvailableRoles}}<option value="{{.}}" {{if eq . $current}}selected{{end}}>{{.}}</option>{{end}}
+                    </select>
+                  </td>
+                </tr>
+                {{end}}
+              </tbody>
+            </table>
+          </div>
+        </div>
+        <div class="button-row">
+          <button id="add-user-submit" type="submit" class="button primary" disabled>Add user</button>
+          <a class="button secondary" href="/">Cancel</a>
+        </div>
+      </form>
+    </section>
+  </main>
+</body>
+</html>

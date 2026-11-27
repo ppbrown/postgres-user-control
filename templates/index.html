@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>PostgreSQL user control</title>
+  <link rel="icon" href="https://bolthole.com/favicon.ico">
+  <link rel="stylesheet" href="/static/app.css">
+  <script src="/static/app.js" defer></script>
+</head>
+<body>
+  {{if .HasSelection}}
+  {{template "subpage-header" .}}
+  {{else}}
+  <header class="site-header">
+    <div class="shell header-row">
+      <div>
+        <p class="operator-identity"><span class="operator-label">Signed in as:</span> <span class="operator-email">{{.OperatorEmail}}</span></p>
+        <h1{{if .BuildID}} title="Build ID: {{.BuildID}}"{{end}}>PostgreSQL user control</h1>
+        <p class="header-description">Review human user access across configured servers.</p>
+      </div>
+      <form action="/users/rescan" method="post">
+        <button type="submit" class="button secondary">Rescan Users</button>
+      </form>
+    </div>
+  </header>
+  {{end}}
+
+  <main class="shell">
+    {{if .DummyMode}}<div class="notice" role="status"><strong>Local mode only:</strong> changes disabled</div>{{end}}
+    {{if .SuccessMessage}}<div class="success" role="status" data-temporary-notice>{{.SuccessMessage}}</div>{{end}}
+
+    {{if not .HasSelection}}
+    <section class="panel" aria-labelledby="users-heading">
+      <div class="section-heading">
+        <div>
+          <p class="eyebrow">Directory</p>
+          <h2 id="users-heading">Users</h2>
+        </div>
+        <span class="count">{{len .Users}} users · {{len .ServerNames}} {{if eq (len .ServerNames) 1}}server{{else}}servers{{end}}</span>
+      </div>
+      <div class="table-scroll">
+        <table>
+          <thead>
+            <tr><th scope="col">User</th>{{range .ServerNames}}<th scope="col">{{.}}</th>{{end}}</tr>
+          </thead>
+          <tbody>
+            {{range .Users}}
+            <tr>
+              <th scope="row"><a class="text-link" href="/?user={{urlquery .Email}}">{{.Email}}</a></th>
+              {{range .Roles}}<td><span class="role-badge" data-role="{{.Role}}">{{if eq .Role "none"}}Disabled{{else}}{{.Role}}{{end}}</span></td>{{end}}
+            </tr>
+            {{end}}
+          </tbody>
+        </table>
+      </div>
+      <div class="button-row"><a class="button primary" href="/users/add">Add user</a></div>
+    </section>
+    {{end}}
+
+    {{if .HasSelection}}
+    <section class="panel" aria-labelledby="selected-heading">
+      <div class="section-heading selected-heading">
+        <div>
+          <p class="eyebrow">Selected user</p>
+          <h2 id="selected-heading">{{.Selected.Email}}</h2>
+        </div>
+        <form class="delete-user-form" action="/delete/confirm" method="post">
+          <input type="hidden" name="user" value="{{.Selected.Email}}">
+          <button type="submit" class="button danger">Delete User</button>
+        </form>
+      </div>
+
+      <form id="role-form" action="/roles/preview" method="post">
+        <input type="hidden" name="user" value="{{.Selected.Email}}">
+        <div class="table-scroll">
+          <table>
+            <thead><tr><th scope="col">Server</th><th scope="col">Role</th></tr></thead>
+            <tbody>
+              {{range .Selected.Roles}}
+              <tr>
+                <th scope="row">{{.Name}}</th>
+                <td>
+                  <input type="hidden" name="servers" value="{{.Name}}">
+                  <select name="role_{{.Name}}" data-original="{{.Role}}" aria-label="Role on {{.Name}}">
+                    {{$current := .Role}}
+                    {{range $.AvailableRoles}}<option value="{{.}}" {{if eq . $current}}selected{{end}}>{{.}}</option>{{end}}
+                    <option value="none" {{if eq .Role "none"}}selected{{end}}>Disabled</option>
+                  </select>
+                </td>
+              </tr>
+              {{end}}
+            </tbody>
+          </table>
+        </div>
+        <div class="button-row">
+          <button type="submit" class="button primary" disabled>Save</button>
+          <button type="button" id="reset-roles" class="button secondary">Reset</button>
+        </div>
+      </form>
+    </section>
+    {{end}}
+  </main>
+</body>
+</html>

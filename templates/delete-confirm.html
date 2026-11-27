@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Confirm delete user</title>
+  <link rel="icon" href="https://bolthole.com/favicon.ico">
+  <link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+  {{template "subpage-header" .}}
+  <main class="shell narrow">
+    {{if .DummyMode}}<div class="notice" role="status"><strong>Local mode only:</strong> changes disabled</div>{{end}}
+    <section class="panel">
+      <h2>Delete user {{.Email}} from ALL databases?</h2>
+      <p>Confirm?</p>
+      <form action="/delete/preview" method="post">
+        <input type="hidden" name="user" value="{{.Email}}">
+        <div class="button-row">
+          <button type="submit" class="button danger">Confirm</button>
+          <a class="button secondary" href="{{.BackURL}}">Cancel</a>
+        </div>
+      </form>
+    </section>
+  </main>
+</body>
+</html>

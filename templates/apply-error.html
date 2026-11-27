@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>PostgreSQL change failed</title>
+  <link rel="icon" href="https://bolthole.com/favicon.ico">
+  <link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+  {{template "subpage-header" .}}
+  <main class="shell narrow">
+    <section class="panel">
+      <h2>PostgreSQL change failed</h2>
+      <h3 class="preview-email">{{.Email}}</h3>
+      <div class="error" role="alert">{{.Summary}}</div>
+      <section class="error-details" aria-labelledby="error-details-heading">
+        <h3 id="error-details-heading">PostgreSQL error details</h3>
+        <pre><code>{{.Error}}</code></pre>
+      </section>
+      <div class="button-row">
+        <a class="button secondary" href="{{.BackURL}}">Back to user list</a>
+      </div>
+    </section>
+  </main>
+</body>
+</html>

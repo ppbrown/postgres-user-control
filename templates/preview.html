@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{.Title}}</title>
+  <link rel="icon" href="https://bolthole.com/favicon.ico">
+  <link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+  {{template "subpage-header" .}}
+  <main class="shell narrow">
+    {{if .DummyMode}}<div class="notice" role="status"><strong>Local mode only:</strong> changes disabled</div>{{end}}
+    <section class="panel">
+      <h2>{{.Title}}</h2>
+      <p>{{.Description}}</p>
+      <h3 class="preview-email">{{.Email}}</h3>
+      {{if .Rows}}
+      <div class="table-scroll">
+        <table>
+          <thead><tr><th scope="col">Server</th>{{if not .HideCurrent}}<th scope="col">Current</th>{{end}}<th scope="col">Proposed</th></tr></thead>
+          <tbody>{{range .Rows}}<tr><th scope="row">{{.Server}}</th>{{if not $.HideCurrent}}<td><span class="role-badge" data-role="{{.Current}}">{{.Current}}</span></td>{{end}}<td><span class="role-badge" data-role="{{.Proposed}}">{{.Proposed}}</span></td></tr>{{end}}</tbody>
+        </table>
+      </div>
+      {{end}}
+      {{if .SQL}}
+      <section class="sql-preview" aria-labelledby="sql-preview-heading">
+        <h3 id="sql-preview-heading">{{if .DummyMode}}SQL preview{{else}}SQL to apply{{end}}</h3>
+        {{range .SQL}}
+        <div class="sql-server">
+          <h4>{{.Server}}</h4>
+          {{if .Code}}<pre><code>{{.Code}}</code></pre>{{else}}<p class="sql-note">{{.Note}}</p>{{end}}
+        </div>
+        {{end}}
+      </section>
+      {{end}}
+      <div class="button-row">
+        {{if .ApplyPath}}
+        <form action="{{.ApplyPath}}" method="post">
+          <input type="hidden" name="plan" value="{{.ApplyToken}}">
+          <button type="submit" class="button {{if .ApplyDanger}}danger{{else}}primary{{end}}">Apply</button>
+        </form>
+        {{end}}
+        <a class="button secondary" href="{{.BackURL}}">Back to user list</a>
+      </div>
+    </section>
+  </main>
+</body>
+</html>
