@@ -43,7 +43,7 @@ For Google Workspace:
 
 `hosted_domain` is left out of the Google example, so it defaults to `user_domain`. Only accounts in that Workspace domain can sign in. 
 
-The Google OAuth client must be of type **Web application**, with `http://localhost:8000/auth/callback` as an authorized redirect URI. Add User also needs the Admin SDK API enabled and directory contact sharing turned on (see [SECRETS.md](SECRETS.md)).
+The Google OAuth client must be of type **Web application**, with `http://localhost:8000/auth/callback` as an authorized redirect URI. By default Google sign-in needs nothing else. If you set `directory_lookup`, see [SSO-GOOGLE.md](SSO-GOOGLE.md) for the extra Google setup.
 
 With `dummy_servers: true`, the app uses built-in `fakeprod` and `fakeqa` servers, the `admin`, `readwrite`, and `readonly` roles, and four dummy users in the configured `user_domain`. `partial@your.org` has `readonly` on `fakeprod` and no role on `fakeqa`. Any configured `roles` or `servers` are ignored in this mode.
 

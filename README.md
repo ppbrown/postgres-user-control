@@ -10,7 +10,7 @@ However you deploy it, provide its configuration at `/run/secrets/postgres-user-
 
 ### Sign-in
 
-Include an `entra` block or a `google` block in the configuration; the app uses whichever is present. It builds its sign-in callback URL from the request host and scheme, so register each public URL ending in `/auth/callback` with your provider. [SECRETS.md](SECRETS.md) covers the setup for each provider.
+Include an `entra` block or a `google` block in the configuration; the app uses whichever is present. It builds its sign-in callback URL from the request host and scheme, so register each public URL ending in `/auth/callback` with your provider. [SECRETS.md](SECRETS.md) covers the setup for Microsoft Entra, and [SSO-GOOGLE.md](SSO-GOOGLE.md) covers Google Workspace.
 
 Every signed-in user can manage every PostgreSQL user, so limit who can sign in at the provider. Run a single replica: sign-in tokens are held in memory.
 

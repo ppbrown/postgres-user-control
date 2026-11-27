@@ -17,7 +17,7 @@ import (
 
 func testProvider(t *testing.T) *Provider {
 	t.Helper()
-	provider, err := New(Config{ClientID: "client-id", ClientSecret: "client-secret", HostedDomain: "Your.Org"})
+	provider, err := New(Config{ClientID: "client-id", ClientSecret: "client-secret", HostedDomain: "Your.Org", DirectoryLookup: true})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -91,6 +91,26 @@ func TestAuthCodeURL(t *testing.T) {
 	}
 	if provider.SignOutURL() != "" {
 		t.Error("Google has no sign-out page, but SignOutURL is set")
+	}
+}
+
+// TestWithoutDirectoryLookup checks that the default config asks only for
+// basic sign-in scopes and does not call the Directory API.
+func TestWithoutDirectoryLookup(t *testing.T) {
+	provider, err := New(Config{ClientID: "client-id", ClientSecret: "client-secret", HostedDomain: "your.org"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	location, err := url.Parse(provider.AuthCodeURL(auth.AuthRequest{RedirectURL: "https://app/auth/callback", State: "st", Nonce: "no", CodeChallenge: "ch"}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if scope := location.Query().Get("scope"); scope != "openid email profile" {
+		t.Errorf("scope = %q", scope)
+	}
+	provider.directoryURL = "http://127.0.0.1:0"
+	if exists, err := provider.UserExists(context.Background(), "no-session", "anyone@your.org"); err != nil || !exists {
+		t.Errorf("UserExists = %t, %v; want true without a lookup", exists, err)
 	}
 }
 

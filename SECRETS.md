@@ -81,7 +81,7 @@ head -c 32 /dev/urandom | base64 | tr '+/' '-_' | tr -d '=\n'
 
 ### Registering the app with your sign-in provider
 
-Before anyone can sign in, an admin must register this app with your provider: an **app registration** in Microsoft Entra, or an **OAuth client** in Google. The registration gives you the client ID and client secret for the config file. The steps for each provider are in [Microsoft Entra](#microsoft-entra) and [Google Workspace](#google-workspace) below.
+Before anyone can sign in, an admin must register this app with your provider: an **app registration** in Microsoft Entra, or an **OAuth client** in Google. The registration gives you the client ID and client secret for the config file. The steps for each provider are in [Microsoft Entra](#microsoft-entra) below and in [SSO-GOOGLE.md](SSO-GOOGLE.md).
 
 In the registration, add a redirect URI for every address people will use to open the app:
 
@@ -112,24 +112,7 @@ By default anyone in the tenant can sign in, and everyone who signs in can manag
 
 ## Google Workspace
 
-`google` items:
-
-- `client_id` and `client_secret` (required): from an OAuth client of type **Web application**.
-- `hosted_domain` (optional, defaults to `user_domain`): the Workspace domain allowed to sign in. The app rejects any account whose ID token does not carry this domain in its `hd` claim, including personal Gmail accounts, and requires a verified email address.
-
-In the Google Cloud console, in a project owned by your Workspace organization:
-
-1. Configure the OAuth consent screen with user type **Internal**, so only your Workspace users can authorize the app.
-2. Create an OAuth client ID of type **Web application** and add each redirect URI under **Authorized redirect URIs**.
-3. Enable the **Admin SDK API**. Add User uses its Directory API to check that the new user exists.
-
-In the Google Admin console, make sure **Directory → Directory settings → Sharing settings → Contact sharing** is enabled. The app looks users up with `viewType=domain_public`, which ordinary (non-admin) users may do only when contact sharing is on. If it is off, Add User fails with an HTTP 403 message naming these two settings.
-
-The app requests `openid email profile` plus `https://www.googleapis.com/auth/admin.directory.user.readonly`, with offline access. Google shows a short consent screen at each sign-in; that is what makes Google return the refresh token that keeps a session usable past the one-hour access token lifetime.
-
-Google has no OpenID Connect sign-out page, so the sign-in-failed page offers only "Try signing in again".
-
-Everyone in the Workspace domain can sign in, and everyone who signs in can manage every user. Google has no equivalent of Entra's per-app user assignment, so if access must be narrower than the whole domain, put the app behind an access proxy.
+The `google` config items and the full Google Cloud and Admin console setup are in [SSO-GOOGLE.md](SSO-GOOGLE.md).
 
 ## Sessions, restarts, and replicas
 

@@ -1,6 +1,7 @@
 // Package google is the Google Workspace identity provider. Sign-in is
-// limited to one Workspace domain (the "hd" claim), and Add User checks users
-// through the Admin SDK Directory API with the operator's delegated access.
+// limited to one Workspace domain (the "hd" claim). With directory_lookup
+// enabled, Add User checks users through the Admin SDK Directory API with the
+// operator's delegated access.
 package google
 
 import (
@@ -25,6 +26,10 @@ type Config struct {
 	// HostedDomain is the Workspace domain allowed to sign in. The config
 	// loader defaults it to user_domain.
 	HostedDomain string `json:"hosted_domain"`
+	// DirectoryLookup makes Add User check the Admin SDK Directory API for the
+	// new user. It adds an Admin SDK scope to sign-in, which Workspace accepts
+	// only after an admin trusts the app, so it is off by default.
+	DirectoryLookup bool `json:"directory_lookup"`
 }
 
 // Validate checks that all fields are present.
@@ -84,9 +89,13 @@ func (p *Provider) EndSession(sessionID string) { p.tokens.Delete(sessionID) }
 // AuthCodeURL asks for offline access with a consent prompt, so Google always
 // returns a refresh token and the session can outlive the one-hour access token.
 func (p *Provider) AuthCodeURL(request auth.AuthRequest) string {
+	scope := "openid email profile"
+	if p.config.DirectoryLookup {
+		scope += " " + directoryScope
+	}
 	params := url.Values{
 		"client_id": {p.config.ClientID}, "response_type": {"code"}, "redirect_uri": {request.RedirectURL},
-		"scope": {"openid email profile " + directoryScope}, "state": {request.State}, "nonce": {request.Nonce},
+		"scope": {scope}, "state": {request.State}, "nonce": {request.Nonce},
 		"code_challenge": {request.CodeChallenge}, "code_challenge_method": {"S256"},
 		"access_type": {"offline"}, "prompt": {"consent"}, "hd": {p.config.HostedDomain},
 	}
@@ -103,7 +112,7 @@ func (p *Provider) Exchange(ctx context.Context, request auth.ExchangeRequest) (
 		return auth.Identity{}, err
 	}
 	if token.AccessToken == "" || token.ExpiresIn <= 0 {
-		return auth.Identity{}, errors.New("token response did not include Directory API access")
+		return auth.Identity{}, errors.New("token response did not include an access token")
 	}
 	claims, err := p.validateIDToken(ctx, token.IDToken, request.Nonce)
 	if err != nil {
