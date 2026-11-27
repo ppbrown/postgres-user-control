@@ -43,6 +43,7 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
-	log.Printf("Ready: listening on %s", server.Addr)
+	port := listener.Addr().(*net.TCPAddr).Port
+	log.Printf("Listening on all interfaces. Check at http://localhost:%d/", port)
 	log.Fatal(server.Serve(listener))
 }

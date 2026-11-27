@@ -8,9 +8,11 @@ If you dont plan on tweaking the code yourself,  you should just skip this file.
 
 Install Go 1.27.2. Local development still signs in through a real provider, so set one up as described in [SECRETS.md](SECRETS.md) and register `http://localhost:8000/auth/callback` as a redirect URI.
 
-For local dummy data, save one of these JSON files in `local/` (which git ignores) and replace the placeholders. Add User checks that the constructed `<name>@<user_domain>` user exists in the provider's directory, even when `dummy_servers` is enabled. Dummy mode only prevents PostgreSQL access.
+For local dummy data, save a file such as [local/config.json](local/config.json) (which git ignores) and populate it with one of the examples from below, replacing the placeholders. 
 
-With Microsoft Entra:
+Note that when testing the program, the (Add User) call checks that the constructed `<name>@<user_domain>` user exists in the provider's directory, even when `dummy_servers` is enabled. Dummy mode only prevents PostgreSQL access.
+
+For Microsoft Entra:
 
 ```json
 {
@@ -25,7 +27,7 @@ With Microsoft Entra:
 }
 ```
 
-With Google Workspace:
+For Google Workspace:
 
 ```json
 {
@@ -39,7 +41,9 @@ With Google Workspace:
 }
 ```
 
-`hosted_domain` is left out of the Google example, so it defaults to `user_domain`. Only accounts in that Workspace domain can sign in. Add `"hosted_domain": "..."` inside the `google` block if your Workspace's primary domain is different. The Google OAuth client must be of type **Web application**, with `http://localhost:8000/auth/callback` as an authorized redirect URI. Add User also needs the Admin SDK API enabled and directory contact sharing turned on (see [SECRETS.md](SECRETS.md)).
+`hosted_domain` is left out of the Google example, so it defaults to `user_domain`. Only accounts in that Workspace domain can sign in. 
+
+The Google OAuth client must be of type **Web application**, with `http://localhost:8000/auth/callback` as an authorized redirect URI. Add User also needs the Admin SDK API enabled and directory contact sharing turned on (see [SECRETS.md](SECRETS.md)).
 
 With `dummy_servers: true`, the app uses built-in `fakeprod` and `fakeqa` servers, the `admin`, `readwrite`, and `readonly` roles, and four dummy users in the configured `user_domain`. `partial@your.org` has `readonly` on `fakeprod` and no role on `fakeqa`. Any configured `roles` or `servers` are ignored in this mode.
 
@@ -58,9 +62,15 @@ go test ./...
 go vet ./...
 ```
 
+
+# GitHub CI actions
+
 GitHub Actions ([.github/workflows/ci.yml](.github/workflows/ci.yml)) runs vet, tests, and compilation on pull requests and on pushes to `main` and `v*` tags. For pushes and manual runs it then publishes `ghcr.io/<owner>/<repo>:<ref>-<run id>-<commit sha>`. A `v1.2.3` tag also publishes `1.2.3`, `1.2`, and `latest`. It authenticates with the built-in `GITHUB_TOKEN`, so no secrets are needed.
 
-GitLab CI runs tests, vet, and compilation on pushes to `main`, then uses Kaniko to publish an immutable tag:
+# GitLab CI actions
+
+If you have cloned this repo to gitlab, a default CI config is provide. 
+GitLab CI will runs tests, vet, and compilation on pushes to `main`, then uses Kaniko to publish an immutable tag:
 
 ```text
 $CI_REGISTRY_IMAGE:main-$CI_PIPELINE_ID-$CI_COMMIT_SHA
