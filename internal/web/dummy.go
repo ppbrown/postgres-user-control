@@ -2,6 +2,7 @@ package web
 
 import (
 	"context"
+	"errors"
 
 	"bolthole.com/postgres-user-control/internal/postgres"
 )
@@ -17,12 +18,12 @@ func dummyRoles() []string {
 	return []string{"admin", "readwrite", "readonly"}
 }
 
-type dummyDirectory struct {
+type dummyPGUsers struct {
 	users []postgres.User
 }
 
-func newDummyDirectory(domain string) dummyDirectory {
-	return dummyDirectory{users: []postgres.User{
+func newDummyPGUsers(domain string) dummyPGUsers {
+	return dummyPGUsers{users: []postgres.User{
 		{Email: "GoodUser@" + domain, Roles: map[string]string{"fakeprod": "admin", "fakeqa": "admin"}},
 		{Email: "BadUser@" + domain, Roles: map[string]string{"fakeprod": "readwrite", "fakeqa": "readwrite"}},
 		{Email: "randomuser@" + domain, Roles: map[string]string{"fakeprod": "readonly", "fakeqa": "readonly"}},
@@ -30,12 +31,19 @@ func newDummyDirectory(domain string) dummyDirectory {
 	}}
 }
 
-func (d dummyDirectory) ListUsers(context.Context) ([]postgres.User, error) { return d.users, nil }
+func (d dummyPGUsers) ListUsers(context.Context) ([]postgres.User, error) { return d.users, nil }
 
-func (d dummyDirectory) Rescan(context.Context) error { return nil }
+func (d dummyPGUsers) Rescan(context.Context) error { return nil }
 
 // MissingRoles reports a gap so Create standard roles stays active in dummy
 // mode and its page can be previewed.
-func (d dummyDirectory) MissingRoles() map[string][]string {
+func (d dummyPGUsers) MissingRoles() map[string][]string {
 	return map[string][]string{"fakeqa": {"readonly"}}
 }
+
+// Apply always fails; the apply routes are disabled in dummy mode.
+func (d dummyPGUsers) Apply(context.Context, []postgres.Action) (postgres.ApplyResult, error) {
+	return postgres.ApplyResult{}, errors.New("PostgreSQL changes are not available with dummy_servers")
+}
+
+func (d dummyPGUsers) Close() {}

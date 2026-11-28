@@ -15,13 +15,13 @@
 
 To add another provider, implement `auth.Provider` in a new package under `internal/auth`, then add its config block to `config.Config` and `config.NewProvider`.
 
-## Directory scan
+## PostgreSQL user scan
 
 Server names, connection settings, and roles come from the mounted JSON config. At startup the app connects to every configured server and loads PostgreSQL roles matching `*@<user_domain>` before reporting Ready. Configured roles are ordered from highest to lowest; the first role associated with a user is shown for that server.
 
 ## Reload
 
-Rescan Users rereads the mounted config, rebuilds all configured server connections, and scans every server before replacing the active directory. If any part fails, the previous configuration and directory remain active. Authentication configuration changes still require an application restart.
+Rescan Users rereads the mounted config, rebuilds all configured server connections, and scans every server before replacing the active PostgreSQL users. If any part fails, the previous configuration and PostgreSQL users remain active. Authentication configuration changes still require an application restart.
 
 ## Reviewing and applying changes
 

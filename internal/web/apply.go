@@ -90,7 +90,7 @@ func (a *app) applyPostgresPlan(w http.ResponseWriter, r *http.Request, kind str
 		http.Error(w, "Invalid or expired apply request. Review the changes again.", http.StatusBadRequest)
 		return
 	}
-	if err := a.directory.Rescan(r.Context()); err != nil {
+	if err := a.pgUsers.Rescan(r.Context()); err != nil {
 		log.Printf("refresh before PostgreSQL apply: %v", err)
 		render(w, http.StatusServiceUnavailable, "apply-error.html", applyErrorData{
 			OperatorEmail: operatorEmail(r),
@@ -110,12 +110,7 @@ func (a *app) applyPostgresPlan(w http.ResponseWriter, r *http.Request, kind str
 		http.Error(w, "PostgreSQL state changed. Review the changes again.", http.StatusConflict)
 		return
 	}
-	directory, ok := a.directory.(writer)
-	if !ok {
-		http.Error(w, "PostgreSQL changes are unavailable", http.StatusServiceUnavailable)
-		return
-	}
-	result, err := directory.Apply(r.Context(), plan.Actions)
+	result, err := a.pgUsers.Apply(r.Context(), plan.Actions)
 	if err != nil {
 		log.Printf("apply PostgreSQL %s for %s by %s: applied=%v failed=%q not_attempted=%v refreshed=%t: %v", kind, plan.Email, session.Subject, result.AppliedServers, result.FailedServer, result.NotAttemptedServers, result.Refreshed, err)
 		status := http.StatusServiceUnavailable

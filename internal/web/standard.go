@@ -11,25 +11,10 @@ import (
 	"bolthole.com/postgres-user-control/internal/postgres"
 )
 
-// roleChecker is implemented by directories that know which configured roles
-// exist on each server.
-type roleChecker interface {
-	MissingRoles() map[string][]string
-}
-
 const standardRolesKind = "standard-roles"
 
-// missingRoles returns the configured roles absent from each server, keyed by
-// server name; an empty map means every configured role exists everywhere.
-func (a *app) missingRoles() map[string][]string {
-	if checker, ok := a.directory.(roleChecker); ok {
-		return checker.MissingRoles()
-	}
-	return nil
-}
-
 func (a *app) standardRolesPage(w http.ResponseWriter, r *http.Request) {
-	missing := a.missingRoles()
+	missing := a.pgUsers.MissingRoles()
 	data := standardRolesData{
 		OperatorEmail: operatorEmail(r),
 		BuildID:       os.Getenv("BUILD_ID"),
@@ -80,16 +65,11 @@ func (a *app) standardRolesApply(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Invalid or expired apply request. Review the changes again.", http.StatusBadRequest)
 		return
 	}
-	directory, ok := a.directory.(writer)
-	if !ok {
-		http.Error(w, "PostgreSQL changes are unavailable", http.StatusServiceUnavailable)
-		return
-	}
 	actions := make([]postgres.Action, 0, len(plan.Servers))
 	for _, server := range plan.Servers {
 		actions = append(actions, postgres.Action{Server: server, Statements: postgres.StandardRoleStatements()})
 	}
-	result, err := directory.Apply(r.Context(), actions)
+	result, err := a.pgUsers.Apply(r.Context(), actions)
 	if err != nil {
 		log.Printf("ensure standard roles by %s: applied=%v failed=%q not_attempted=%v refreshed=%t: %v", session.Subject, result.AppliedServers, result.FailedServer, result.NotAttemptedServers, result.Refreshed, err)
 		status := http.StatusServiceUnavailable

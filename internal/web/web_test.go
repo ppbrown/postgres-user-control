@@ -53,7 +53,7 @@ func testServer(t *testing.T, s state) (*Server, *auth.Service) {
 }
 
 func dummyState(roles []string) state {
-	return state{serverNames: dummyServerNames(), roles: roles, directory: newDummyDirectory("your.org"), dummyMode: true}
+	return state{serverNames: dummyServerNames(), roles: roles, pgUsers: newDummyPGUsers("your.org"), dummyMode: true}
 }
 
 func sessionCookie(t *testing.T, service *auth.Service) *http.Cookie {
@@ -240,7 +240,7 @@ func TestConfiguredRolesAppearAndAreValidated(t *testing.T) {
 
 func TestDashboardAndPreviewUseConfiguredServers(t *testing.T) {
 	server, service := testServer(t, state{
-		serverNames: []string{"dev", "stage", "prod"}, roles: dummyRoles(), directory: newDummyDirectory("your.org"),
+		serverNames: []string{"dev", "stage", "prod"}, roles: dummyRoles(), pgUsers: newDummyPGUsers("your.org"),
 	})
 	response := request(t, server, service, http.MethodGet, "/", nil)
 	if response.Code != http.StatusOK {
@@ -313,15 +313,20 @@ func TestInvalidSelectionsAreRejected(t *testing.T) {
 	}
 }
 
-type rescanDirectory struct {
+type rescanPGUsers struct {
 	users []postgres.User
 	next  []postgres.User
 	err   error
 	scans int
 }
 
-func (d *rescanDirectory) ListUsers(context.Context) ([]postgres.User, error) { return d.users, nil }
-func (d *rescanDirectory) Rescan(context.Context) error {
+func (d *rescanPGUsers) ListUsers(context.Context) ([]postgres.User, error) { return d.users, nil }
+func (d *rescanPGUsers) MissingRoles() map[string][]string                  { return nil }
+func (d *rescanPGUsers) Apply(context.Context, []postgres.Action) (postgres.ApplyResult, error) {
+	return postgres.ApplyResult{}, errors.New("not implemented")
+}
+func (d *rescanPGUsers) Close() {}
+func (d *rescanPGUsers) Rescan(context.Context) error {
 	d.scans++
 	if d.err != nil {
 		return d.err
@@ -330,32 +335,32 @@ func (d *rescanDirectory) Rescan(context.Context) error {
 	return nil
 }
 
-func TestRescanUsersReplacesDirectoryOnlyOnSuccess(t *testing.T) {
-	directory := &rescanDirectory{
+func TestRescanUsersReplacesPGUsersOnlyOnSuccess(t *testing.T) {
+	pgUsers := &rescanPGUsers{
 		users: []postgres.User{{Email: "first@your.org", Roles: map[string]string{"prod": "readonly"}}},
 		next:  []postgres.User{{Email: "second@your.org", Roles: map[string]string{"prod": "admin"}}},
 	}
-	server, service := testServer(t, state{serverNames: []string{"prod", "qa"}, roles: dummyRoles(), directory: directory})
-	if unauthenticated := request(t, server, nil, http.MethodPost, "/users/rescan", nil); unauthenticated.Code != http.StatusUnauthorized || directory.scans != 0 {
-		t.Errorf("unauthenticated rescan status = %d, scans = %d", unauthenticated.Code, directory.scans)
+	server, service := testServer(t, state{serverNames: []string{"prod", "qa"}, roles: dummyRoles(), pgUsers: pgUsers})
+	if unauthenticated := request(t, server, nil, http.MethodPost, "/users/rescan", nil); unauthenticated.Code != http.StatusUnauthorized || pgUsers.scans != 0 {
+		t.Errorf("unauthenticated rescan status = %d, scans = %d", unauthenticated.Code, pgUsers.scans)
 	}
 	serve := func(method, path string) *httptest.ResponseRecorder {
 		return request(t, server, service, method, path, nil)
 	}
 
 	page := serve(http.MethodGet, "/")
-	if page.Code != http.StatusOK || !strings.Contains(page.Body.String(), "first@your.org") || directory.scans != 0 {
-		t.Fatalf("initial directory status = %d, scans = %d", page.Code, directory.scans)
+	if page.Code != http.StatusOK || !strings.Contains(page.Body.String(), "first@your.org") || pgUsers.scans != 0 {
+		t.Fatalf("initial dashboard status = %d, scans = %d", page.Code, pgUsers.scans)
 	}
 	rescan := serve(http.MethodPost, "/users/rescan")
-	if rescan.Code != http.StatusSeeOther || rescan.Header().Get("Location") != "/" || directory.scans != 1 {
-		t.Fatalf("rescan status = %d, scans = %d", rescan.Code, directory.scans)
+	if rescan.Code != http.StatusSeeOther || rescan.Header().Get("Location") != "/" || pgUsers.scans != 1 {
+		t.Fatalf("rescan status = %d, scans = %d", rescan.Code, pgUsers.scans)
 	}
 	page = serve(http.MethodGet, "/")
 	if !strings.Contains(page.Body.String(), "second@your.org") || strings.Contains(page.Body.String(), "first@your.org") {
-		t.Error("successful rescan did not replace the directory")
+		t.Error("successful rescan did not replace the PostgreSQL users")
 	}
-	directory.err = errors.New("database unavailable")
+	pgUsers.err = errors.New("database unavailable")
 	var failed *httptest.ResponseRecorder
 	quietly(func() { failed = serve(http.MethodPost, "/users/rescan") })
 	if failed.Code != http.StatusServiceUnavailable {
@@ -363,16 +368,16 @@ func TestRescanUsersReplacesDirectoryOnlyOnSuccess(t *testing.T) {
 	}
 	page = serve(http.MethodGet, "/")
 	if !strings.Contains(page.Body.String(), "second@your.org") {
-		t.Error("failed rescan discarded the previous directory")
+		t.Error("failed rescan discarded the previous PostgreSQL users")
 	}
-	directory.err = nil
-	directory.next = nil
+	pgUsers.err = nil
+	pgUsers.next = nil
 	if response := serve(http.MethodPost, "/users/rescan"); response.Code != http.StatusSeeOther {
 		t.Errorf("empty rescan status = %d", response.Code)
 	}
 	page = serve(http.MethodGet, "/")
 	if page.Code != http.StatusOK || !strings.Contains(page.Body.String(), "0 users") {
-		t.Error("empty directory did not render")
+		t.Error("empty PostgreSQL users did not render")
 	}
 }
 

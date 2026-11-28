@@ -39,7 +39,7 @@ func (a *app) dashboard(w http.ResponseWriter, r *http.Request) {
 	data := dashboardData{
 		OperatorEmail: operatorEmail(r), BuildID: os.Getenv("BUILD_ID"), ServerNames: a.serverNames,
 		AvailableRoles: a.roles, HasSelection: hasSelection, DummyMode: a.dummyMode,
-		StandardRolesOK: len(a.missingRoles()) == 0,
+		StandardRolesOK: len(a.pgUsers.MissingRoles()) == 0,
 	}
 	if hasSelection {
 		data.Selected = a.viewUser(selected)
@@ -106,7 +106,7 @@ func (a *app) readSelection(w http.ResponseWriter, r *http.Request) (postgres.Us
 }
 
 func (a *app) loadUsers(w http.ResponseWriter, r *http.Request) ([]postgres.User, bool) {
-	users, err := a.directory.ListUsers(r.Context())
+	users, err := a.pgUsers.ListUsers(r.Context())
 	if err != nil {
 		log.Printf("load PostgreSQL users: %v", err)
 		http.Error(w, "Unable to load users from PostgreSQL", http.StatusServiceUnavailable)

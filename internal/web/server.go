@@ -16,15 +16,20 @@ import (
 	"bolthole.com/postgres-user-control/internal/postgres"
 )
 
-// Directory is the source of managed users.
-type Directory interface {
+// PGUsers is the managed PostgreSQL users across the configured servers:
+// reading them, and applying reviewed changes to them.
+type PGUsers interface {
+	// ListUsers returns the users from the last scan.
 	ListUsers(context.Context) ([]postgres.User, error)
+	// Rescan reloads the users from every server.
 	Rescan(context.Context) error
-}
-
-// writer is implemented by directories that can apply changes.
-type writer interface {
+	// MissingRoles returns the configured roles absent from each server,
+	// keyed by server name; empty means every role exists everywhere.
+	MissingRoles() map[string][]string
+	// Apply runs reviewed actions on the servers.
 	Apply(context.Context, []postgres.Action) (postgres.ApplyResult, error)
+	// Close releases database connections.
+	Close()
 }
 
 // Options configures New.
@@ -42,7 +47,7 @@ type Server struct {
 	handler http.Handler
 }
 
-// New builds the user directory from the configuration and, outside dummy
+// New builds the PostgreSQL users from the configuration and, outside dummy
 // mode, loads users from every server before returning.
 func New(ctx context.Context, options Options) (*Server, error) {
 	current, err := openState(options.Config)
@@ -51,13 +56,13 @@ func New(ctx context.Context, options Options) (*Server, error) {
 	}
 	if !options.Config.DummyServers {
 		scanContext, cancel := context.WithTimeout(ctx, 15*time.Second)
-		err := current.directory.Rescan(scanContext)
+		err := current.pgUsers.Rescan(scanContext)
 		cancel()
 		if err != nil {
-			closeDirectory(current.directory)
+			current.pgUsers.Close()
 			return nil, fmt.Errorf("load PostgreSQL users: %w", err)
 		}
-		users, _ := current.directory.ListUsers(ctx)
+		users, _ := current.pgUsers.ListUsers(ctx)
 		log.Printf("Loaded %d users from %d PostgreSQL servers", len(users), len(current.serverNames))
 	}
 	return newServer(&app{state: current, auth: options.Auth, config: options.Config, configPath: options.ConfigPath}), nil
@@ -71,11 +76,11 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	s.handler.ServeHTTP(w, r)
 }
 
-// Close releases the directory's database connections.
+// Close releases the database connections.
 func (s *Server) Close() {
 	s.app.stateMu.Lock()
 	defer s.app.stateMu.Unlock()
-	closeDirectory(s.app.directory)
+	s.app.pgUsers.Close()
 }
 
 // state is everything that Rescan Users can replace.
@@ -83,7 +88,7 @@ type state struct {
 	serverNames []string
 	roles       []string
 	userDomain  string
-	directory   Directory
+	pgUsers     PGUsers
 	dummyMode   bool
 }
 
@@ -100,10 +105,10 @@ func openState(c config.Config) (state, error) {
 	if c.DummyServers {
 		return state{
 			serverNames: dummyServerNames(), roles: dummyRoles(), userDomain: c.UserDomain,
-			directory: newDummyDirectory(c.UserDomain), dummyMode: true,
+			pgUsers: newDummyPGUsers(c.UserDomain), dummyMode: true,
 		}, nil
 	}
-	directory, err := postgres.NewDirectory(c.Servers, c.Roles, c.UserDomain)
+	pgUsers, err := postgres.NewUsers(c.Servers, c.Roles, c.UserDomain)
 	if err != nil {
 		return state{}, err
 	}
@@ -111,7 +116,7 @@ func openState(c config.Config) (state, error) {
 	for _, server := range c.Servers {
 		names = append(names, server.Name)
 	}
-	return state{serverNames: names, roles: c.Roles, userDomain: c.UserDomain, directory: directory}, nil
+	return state{serverNames: names, roles: c.Roles, userDomain: c.UserDomain, pgUsers: pgUsers}, nil
 }
 
 func (a *app) routes() http.Handler {
@@ -155,7 +160,7 @@ func (a *app) routes() http.Handler {
 }
 
 // withState holds the state read lock for the request, so Rescan Users cannot
-// swap the directory mid-request.
+// swap the PostgreSQL users mid-request.
 func (a *app) withState(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		a.stateMu.RLock()
@@ -179,13 +184,13 @@ func (a *app) rescanUsers(w http.ResponseWriter, r *http.Request) {
 }
 
 // reloadAndRescan rereads the configuration (when a path is set), builds and
-// fully scans a new directory, and only then replaces the active state. Any
+// fully scans new PostgreSQL users, and only then replaces the active state. Any
 // failure leaves the previous state in place.
 func (a *app) reloadAndRescan(ctx context.Context) error {
 	if a.configPath == "" {
 		a.stateMu.Lock()
 		defer a.stateMu.Unlock()
-		return a.directory.Rescan(ctx)
+		return a.pgUsers.Rescan(ctx)
 	}
 
 	next, err := config.Load(a.configPath)
@@ -202,23 +207,17 @@ func (a *app) reloadAndRescan(ctx context.Context) error {
 
 	a.stateMu.Lock()
 	if !next.DummyServers {
-		if err := nextState.directory.Rescan(ctx); err != nil {
+		if err := nextState.pgUsers.Rescan(ctx); err != nil {
 			a.stateMu.Unlock()
-			closeDirectory(nextState.directory)
+			nextState.pgUsers.Close()
 			return fmt.Errorf("full PostgreSQL rescan: %w", err)
 		}
 	}
-	previous := a.directory
+	previous := a.pgUsers
 	a.state = nextState
 	a.config = next
 	a.stateMu.Unlock()
 
-	closeDirectory(previous)
+	previous.Close()
 	return nil
-}
-
-func closeDirectory(directory Directory) {
-	if closer, ok := directory.(interface{ Close() }); ok {
-		closer.Close()
-	}
 }

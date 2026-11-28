@@ -40,7 +40,7 @@ type ApplyResult struct {
 	FailedServer        string
 	NotAttemptedServers []string
 	OutcomeUncertain    bool // the failed server's commit returned an error
-	Refreshed           bool // the in-memory directory was rescanned afterwards
+	Refreshed           bool // the in-memory users were rescanned afterwards
 }
 
 type server struct {
@@ -54,9 +54,9 @@ type databaseRole struct {
 	group    string
 }
 
-// Directory is the live set of managed users across the configured servers.
+// Users is the live set of managed users across the configured servers.
 // It serves reads from memory; Rescan reloads it from PostgreSQL.
-type Directory struct {
+type Users struct {
 	servers  []server
 	roles    []string
 	domain   string
@@ -67,12 +67,12 @@ type Directory struct {
 	missing  map[string][]string // server name -> configured roles absent there
 }
 
-// NewDirectory creates connection pools for the servers. It does not connect
+// NewUsers creates connection pools for the servers. It does not connect
 // or scan until Rescan is called. roles are ordered from highest to lowest.
-func NewDirectory(servers []ServerConfig, roles []string, domain string) (*Directory, error) {
-	directory := &Directory{roles: roles, domain: domain, priority: make(map[string]int, len(roles))}
+func NewUsers(servers []ServerConfig, roles []string, domain string) (*Users, error) {
+	pg := &Users{roles: roles, domain: domain, priority: make(map[string]int, len(roles))}
 	for index, role := range roles {
-		directory.priority[role] = index
+		pg.priority[role] = index
 	}
 	for _, config := range servers {
 		port := config.Port
@@ -93,30 +93,30 @@ func NewDirectory(servers []ServerConfig, roles []string, domain string) (*Direc
 		address.RawQuery = options.Encode()
 		poolConfig, err := pgxpool.ParseConfig(address.String())
 		if err != nil {
-			directory.Close()
+			pg.Close()
 			return nil, fmt.Errorf("server %q: invalid PostgreSQL connection settings", config.Name)
 		}
 		poolConfig.MaxConns = 2
 		poolConfig.ConnConfig.ConnectTimeout = 5 * time.Second
 		pool, err := pgxpool.NewWithConfig(context.Background(), poolConfig)
 		if err != nil {
-			directory.Close()
+			pg.Close()
 			return nil, fmt.Errorf("server %q: create PostgreSQL pool: %w", config.Name, err)
 		}
-		directory.servers = append(directory.servers, server{name: config.Name, pool: pool})
+		pg.servers = append(pg.servers, server{name: config.Name, pool: pool})
 	}
-	return directory, nil
+	return pg, nil
 }
 
 // Close closes all connection pools.
-func (d *Directory) Close() {
+func (d *Users) Close() {
 	for _, server := range d.servers {
 		server.pool.Close()
 	}
 }
 
 // ListUsers returns the users from the last scan.
-func (d *Directory) ListUsers(context.Context) ([]User, error) {
+func (d *Users) ListUsers(context.Context) ([]User, error) {
 	d.mu.RLock()
 	defer d.mu.RUnlock()
 	return d.users, nil
@@ -124,7 +124,7 @@ func (d *Directory) ListUsers(context.Context) ([]User, error) {
 
 // MissingRoles returns, for each server lacking any, the configured roles
 // that did not exist there at the last scan, in configured order.
-func (d *Directory) MissingRoles() map[string][]string {
+func (d *Users) MissingRoles() map[string][]string {
 	d.mu.RLock()
 	defer d.mu.RUnlock()
 	result := make(map[string][]string, len(d.missing))
@@ -134,9 +134,9 @@ func (d *Directory) MissingRoles() map[string][]string {
 	return result
 }
 
-// Rescan reloads all users from every server, replacing the directory only if
+// Rescan reloads all users from every server, replacing the in-memory users only if
 // every server succeeds.
-func (d *Directory) Rescan(ctx context.Context) error {
+func (d *Users) Rescan(ctx context.Context) error {
 	d.scanMu.Lock()
 	defer d.scanMu.Unlock()
 	users, missing, err := d.scanUsers(ctx)
@@ -152,7 +152,7 @@ func (d *Directory) Rescan(ctx context.Context) error {
 
 // Apply runs each action in its own transaction, in order, stopping at the
 // first failure. Servers that were changed are rescanned afterwards.
-func (d *Directory) Apply(ctx context.Context, actions []Action) (ApplyResult, error) {
+func (d *Users) Apply(ctx context.Context, actions []Action) (ApplyResult, error) {
 	result := ApplyResult{}
 	if len(actions) == 0 {
 		return result, fmt.Errorf("no PostgreSQL actions supplied")
@@ -215,7 +215,7 @@ func actionServerNames(actions []Action) []string {
 	return names
 }
 
-func (d *Directory) refreshAppliedState(ctx context.Context, result ApplyResult) error {
+func (d *Users) refreshAppliedState(ctx context.Context, result ApplyResult) error {
 	serverNames := append([]string(nil), result.AppliedServers...)
 	if result.OutcomeUncertain && result.FailedServer != "" {
 		serverNames = append(serverNames, result.FailedServer)
@@ -240,7 +240,7 @@ func (d *Directory) refreshAppliedState(ctx context.Context, result ApplyResult)
 	return nil
 }
 
-func (d *Directory) replaceServerUsers(serverName string, serverUsers []User, missing []string) {
+func (d *Users) replaceServerUsers(serverName string, serverUsers []User, missing []string) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 
@@ -277,7 +277,7 @@ func (d *Directory) replaceServerUsers(serverName string, serverUsers []User, mi
 	d.users = sortedUsers(users)
 }
 
-func (d *Directory) server(name string) (server, bool) {
+func (d *Users) server(name string) (server, bool) {
 	for _, server := range d.servers {
 		if server.name == name {
 			return server, true
@@ -307,7 +307,7 @@ func execute(ctx context.Context, server server, action Action) (bool, error) {
 	return false, nil
 }
 
-func (d *Directory) scanUsers(ctx context.Context) ([]User, map[string][]string, error) {
+func (d *Users) scanUsers(ctx context.Context) ([]User, map[string][]string, error) {
 	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
 
@@ -335,7 +335,7 @@ func (d *Directory) scanUsers(ctx context.Context) ([]User, map[string][]string,
 }
 
 // scanServer loads one server's users and the configured roles missing there.
-func (d *Directory) scanServer(ctx context.Context, server server) ([]User, []string, error) {
+func (d *Users) scanServer(ctx context.Context, server server) ([]User, []string, error) {
 	users, err := d.scanServerUsers(ctx, server)
 	if err != nil {
 		return nil, nil, err
@@ -347,7 +347,7 @@ func (d *Directory) scanServer(ctx context.Context, server server) ([]User, []st
 	return users, missing, nil
 }
 
-func (d *Directory) scanMissingRoles(ctx context.Context, server server) ([]string, error) {
+func (d *Users) scanMissingRoles(ctx context.Context, server server) ([]string, error) {
 	rows, err := server.pool.Query(ctx, existingRolesQuery, d.roles)
 	if err != nil {
 		return nil, fmt.Errorf("server %q: query configured roles: %w", server.name, err)
@@ -373,7 +373,7 @@ func (d *Directory) scanMissingRoles(ctx context.Context, server server) ([]stri
 	return missing, nil
 }
 
-func (d *Directory) scanServerUsers(ctx context.Context, server server) ([]User, error) {
+func (d *Users) scanServerUsers(ctx context.Context, server server) ([]User, error) {
 	users := make(map[string]*User)
 	rows, err := server.pool.Query(ctx, usersQuery, d.roles, d.domain)
 	if err != nil {
