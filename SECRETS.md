@@ -89,7 +89,7 @@ head -c 32 /dev/urandom | base64 | tr '+/' '-_' | tr -d '=\n'
 
 ### Registering the app with your sign-in provider
 
-Before anyone can sign in, an admin must register this app with your provider: an **app registration** in Microsoft Entra, or an **OAuth client** in Google. The registration gives you the client ID and client secret for the config file. The steps for each provider are in [Microsoft Entra](#microsoft-entra) below and in [SSO-GOOGLE.md](SSO-GOOGLE.md).
+Before anyone can sign in, an admin must register this app with your provider: an **app registration** in Microsoft Entra, or an **OAuth client** in Google. The registration gives you the client ID and client secret for the config file. The steps for each provider are in [SSO-ENTRA.md](SSO-ENTRA.md) and [SSO-GOOGLE.md](SSO-GOOGLE.md).
 
 In the registration, add a redirect URI for every address people will use to open the app:
 
@@ -100,27 +100,7 @@ If an address is missing, sign-in at that address fails with a "redirect URI mis
 
 Behind a reverse proxy or ingress, the proxy must pass through the original `Host` header and set `X-Forwarded-Proto: https`. Without them, sign-in fails with the same error. The app requires HTTPS for every hostname except `localhost`.
 
-## Microsoft Entra
-
-`entra` items, all required:
-
-- `tenant_id`: Microsoft Entra tenant (directory) ID. The app accepts sign-ins only from this tenant.
-- `client_id`: application (client) ID of an Entra app registration.
-- `client_secret`: the **value** of a client secret for that app registration, not its secret ID.
-
-In the app registration:
-
-1. Add each redirect URI as a **Web** platform redirect URI.
-2. Create a client secret.
-3. Add the Microsoft Graph delegated permission `User.ReadBasic.All`. Add User uses it to check that the new user exists.
-
-The app requests `openid profile email offline_access` plus that permission, and validates the returned ID token's signature, issuer, audience, tenant, and nonce.
-
-By default anyone in the tenant can sign in, and everyone who signs in can manage every user. To limit access, set **Assignment required** on the Entra enterprise application and assign only the intended users or groups.
-
-## Google Workspace
-
-The `google` config items and the full Google Cloud and Admin console setup are in [SSO-GOOGLE.md](SSO-GOOGLE.md).
+The `entra` and `google` config items are described in those files.
 
 ## Sessions, restarts, and replicas
 
