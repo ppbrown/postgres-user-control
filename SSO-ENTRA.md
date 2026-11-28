@@ -1,6 +1,6 @@
 # Microsoft Entra sign-in
 
-This guide sets up Microsoft Entra ID as the app's sign-in provider. For the rest of the configuration file, see [SECRETS.md](SECRETS.md).
+This guide sets up Microsoft Entra ID as the app's sign-in provider. For the rest of the configuration file, see [CONFIG.md](CONFIG.md).
 
 Add User checks that each new user exists in your Entra directory, using the signed-in operator's delegated Microsoft Graph access. Setup needs someone who can create app registrations in the tenant, and possibly an admin to grant consent (step 5).
 

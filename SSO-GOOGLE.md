@@ -1,6 +1,6 @@
 # Google Workspace sign-in
 
-This guide sets up Google Workspace as the app's sign-in provider. For the rest of the configuration file, see [SECRETS.md](SECRETS.md).
+This guide sets up Google Workspace as the app's sign-in provider. For the rest of the configuration file, see [CONFIG.md](CONFIG.md).
 
 > To avoid the extra hassle of Branding setup, set up this app in a Google Cloud project where **Google Auth Platform → Audience** is **Internal**, not External. Otherwise, you will
 > get hit with blocks when a user tries to use SSO for it.

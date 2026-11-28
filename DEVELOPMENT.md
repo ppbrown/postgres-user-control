@@ -6,7 +6,7 @@ If you dont plan on tweaking the code yourself,  you should just skip this file.
 
 # Requirements
 
-Install Go 1.27.2. Local development still signs in through a real provider, so set one up as described in [SECRETS.md](SECRETS.md) and register `http://localhost:8000/auth/callback` as a redirect URI.
+Install Go 1.27.2. Local development still signs in through a real provider, so set one up as described in [CONFIG.md](CONFIG.md) and register `http://localhost:8000/auth/callback` as a redirect URI.
 
 For local dummy data, save a file such as [local/config.json](local/config.json) (which git ignores) and populate it with one of the examples from below, replacing the placeholders. 
 

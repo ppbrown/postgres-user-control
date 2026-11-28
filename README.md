@@ -43,7 +43,7 @@ For full details of how to configure it for Microsoft Entra SSO or Google SSO, s
 
 Build the container image from the [Dockerfile](Dockerfile), or let CI build it. The GitHub Actions workflow publishes to `ghcr.io/<owner>/<repo>`, and the GitLab pipeline publishes to the project's container registry (`$CI_REGISTRY_IMAGE`). The app listens on port 8000.
 
-However you deploy it, provide its configuration at `/run/secrets/postgres-user-control/config.json`. In Kubernetes, this is typically a Secret mounted read-only into the pod. [SECRETS.md](SECRETS.md) describes the file.
+However you deploy it, provide its configuration at `/run/secrets/postgres-user-control/config.json`. In Kubernetes, this is typically a Secret mounted read-only into the pod. [CONFIG.md](CONFIG.md) describes the file.
 
 ### Sign-in
 
