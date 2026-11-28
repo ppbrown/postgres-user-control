@@ -94,8 +94,9 @@ func IsSecure(r *http.Request) bool {
 	return r.TLS != nil || r.Header.Get("X-Forwarded-Proto") == "https"
 }
 
-// SafeNext reports whether next is a same-site path that is safe to redirect
-// to after sign-in or after applying changes.
+// SafeNext reports whether next is safe to redirect to after sign-in or after
+// applying changes. Only the root path "/" is allowed, optionally with a query
+// string such as "/?user=...".
 func SafeNext(next string) bool {
 	parsed, err := url.Parse(next)
 	return err == nil && parsed.Scheme == "" && parsed.Host == "" && parsed.Path == "/" &&

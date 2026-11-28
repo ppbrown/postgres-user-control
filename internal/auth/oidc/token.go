@@ -1,6 +1,8 @@
 // Package oidc holds the OAuth 2.0 / OpenID Connect pieces shared by the
-// identity providers: token endpoint calls, ID token signature checks, and a
-// per-session store of delegated access and refresh tokens.
+// identity providers: token endpoint calls, ID token signature checks, a
+// per-session store of delegated access and refresh tokens, and APIFailure,
+// which summarizes errors from the providers' user lookup APIs (Microsoft
+// Graph and the Google Directory API) rather than from OAuth itself.
 package oidc
 
 import (
