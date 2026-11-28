@@ -29,7 +29,7 @@
       </div>
 
       <section class="sql-preview" aria-labelledby="sql-preview-heading">
-        <h3 id="sql-preview-heading">SQL to run on each server</h3>
+        <h3 id="sql-preview-heading">SQL that will be run on each server</h3>
         <p>Creates the standard roles {{range $i, $role := .StandardRoles}}{{if $i}}, {{end}}<strong>{{$role}}</strong>{{end}} as non-login group roles. Roles that already exist are left unchanged. Everything granted is cluster-wide, so it covers every current and future database. <strong>admin</strong> is SUPERUSER: members act as superuser after <code>SET ROLE admin</code>. Requires PostgreSQL 14 or later and a superuser connection user.</p>
         <div class="sql-server"><pre><code>{{.SQL}}</code></pre></div>
       </section>
