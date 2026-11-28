@@ -22,6 +22,8 @@ LEFT JOIN pg_roles AS granted
 WHERE lower(right(account.rolname::text, length($2::text) + 1)) = '@' || $2::text
 ORDER BY account.rolname`
 
+const existingRolesQuery = `SELECT rolname::text FROM pg_roles WHERE rolname::text = ANY($1::text[])`
+
 // ServerConfig is one entry of the "servers" configuration array.
 type ServerConfig struct {
 	Name           string `json:"name"`
@@ -62,6 +64,7 @@ type Directory struct {
 	scanMu   sync.Mutex
 	mu       sync.RWMutex
 	users    []User
+	missing  map[string][]string // server name -> configured roles absent there
 }
 
 // NewDirectory creates connection pools for the servers. It does not connect
@@ -119,16 +122,31 @@ func (d *Directory) ListUsers(context.Context) ([]User, error) {
 	return d.users, nil
 }
 
+// MissingRoles returns, for each server lacking any, the configured roles
+// that did not exist there at the last scan, in configured order.
+func (d *Directory) MissingRoles() map[string][]string {
+	d.mu.RLock()
+	defer d.mu.RUnlock()
+	result := make(map[string][]string, len(d.missing))
+	for name, roles := range d.missing {
+		result[name] = append([]string(nil), roles...)
+	}
+	return result
+}
+
 // Rescan reloads all users from every server, replacing the directory only if
 // every server succeeds.
 func (d *Directory) Rescan(ctx context.Context) error {
 	d.scanMu.Lock()
 	defer d.scanMu.Unlock()
-	users, err := d.scanUsers(ctx)
+	users, missing, err := d.scanUsers(ctx)
 	if err != nil {
 		return err
 	}
-	d.replaceUsers(users)
+	d.mu.Lock()
+	d.users = users
+	d.missing = missing
+	d.mu.Unlock()
 	return nil
 }
 
@@ -209,12 +227,12 @@ func (d *Directory) refreshAppliedState(ctx context.Context, result ApplyResult)
 			failures = append(failures, fmt.Sprintf("server %q is not configured", name))
 			continue
 		}
-		users, err := d.scanServerUsers(ctx, server)
+		users, missing, err := d.scanServer(ctx, server)
 		if err != nil {
 			failures = append(failures, err.Error())
 			continue
 		}
-		d.replaceServerUsers(name, users)
+		d.replaceServerUsers(name, users, missing)
 	}
 	if len(failures) > 0 {
 		return fmt.Errorf("%s", strings.Join(failures, "; "))
@@ -222,15 +240,17 @@ func (d *Directory) refreshAppliedState(ctx context.Context, result ApplyResult)
 	return nil
 }
 
-func (d *Directory) replaceUsers(users []User) {
-	d.mu.Lock()
-	d.users = users
-	d.mu.Unlock()
-}
-
-func (d *Directory) replaceServerUsers(serverName string, serverUsers []User) {
+func (d *Directory) replaceServerUsers(serverName string, serverUsers []User, missing []string) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
+
+	if d.missing == nil {
+		d.missing = make(map[string][]string)
+	}
+	delete(d.missing, serverName)
+	if len(missing) > 0 {
+		d.missing[serverName] = missing
+	}
 
 	users := make(map[string]*User, len(d.users)+len(serverUsers))
 	for _, existing := range d.users {
@@ -287,15 +307,19 @@ func execute(ctx context.Context, server server, action Action) (bool, error) {
 	return false, nil
 }
 
-func (d *Directory) scanUsers(ctx context.Context) ([]User, error) {
+func (d *Directory) scanUsers(ctx context.Context) ([]User, map[string][]string, error) {
 	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
 
 	users := make(map[string]*User)
+	missing := make(map[string][]string)
 	for _, server := range d.servers {
-		serverUsers, err := d.scanServerUsers(ctx, server)
+		serverUsers, serverMissing, err := d.scanServer(ctx, server)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
+		}
+		if len(serverMissing) > 0 {
+			missing[server.name] = serverMissing
 		}
 		for _, scanned := range serverUsers {
 			key := strings.ToLower(scanned.Email)
@@ -307,7 +331,46 @@ func (d *Directory) scanUsers(ctx context.Context) ([]User, error) {
 			candidate.Roles[server.name] = scanned.Roles[server.name]
 		}
 	}
-	return sortedUsers(users), nil
+	return sortedUsers(users), missing, nil
+}
+
+// scanServer loads one server's users and the configured roles missing there.
+func (d *Directory) scanServer(ctx context.Context, server server) ([]User, []string, error) {
+	users, err := d.scanServerUsers(ctx, server)
+	if err != nil {
+		return nil, nil, err
+	}
+	missing, err := d.scanMissingRoles(ctx, server)
+	if err != nil {
+		return nil, nil, err
+	}
+	return users, missing, nil
+}
+
+func (d *Directory) scanMissingRoles(ctx context.Context, server server) ([]string, error) {
+	rows, err := server.pool.Query(ctx, existingRolesQuery, d.roles)
+	if err != nil {
+		return nil, fmt.Errorf("server %q: query configured roles: %w", server.name, err)
+	}
+	defer rows.Close()
+	existing := make(map[string]bool, len(d.roles))
+	for rows.Next() {
+		var name string
+		if err := rows.Scan(&name); err != nil {
+			return nil, fmt.Errorf("server %q: read configured roles: %w", server.name, err)
+		}
+		existing[name] = true
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("server %q: query configured roles: %w", server.name, err)
+	}
+	var missing []string
+	for _, role := range d.roles {
+		if !existing[role] {
+			missing = append(missing, role)
+		}
+	}
+	return missing, nil
 }
 
 func (d *Directory) scanServerUsers(ctx context.Context, server server) ([]User, error) {

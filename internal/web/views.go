@@ -22,6 +22,23 @@ type dashboardData struct {
 	ServerNames    []string
 	AvailableRoles []string
 	DummyMode      bool
+	// StandardRolesOK is true when every configured role exists on every server.
+	StandardRolesOK bool
+}
+
+type serverMissingRoles struct {
+	Name    string
+	Missing []string
+}
+
+type standardRolesData struct {
+	OperatorEmail string
+	BuildID       string
+	Servers       []serverMissingRoles
+	StandardRoles []string
+	SQL           string
+	ApplyToken    string
+	DummyMode     bool
 }
 
 type previewRow struct {

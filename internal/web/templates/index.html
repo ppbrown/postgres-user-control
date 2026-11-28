@@ -19,9 +19,16 @@
         <h1{{if .BuildID}} title="Build ID: {{.BuildID}}"{{end}}>PostgreSQL user control</h1>
         <p class="header-description">Review human user access across configured servers.</p>
       </div>
-      <form action="/users/rescan" method="post">
-        <button type="submit" class="button secondary">Rescan Users</button>
-      </form>
+      <div class="header-actions">
+        {{if .StandardRolesOK}}
+        <span class="standard-roles-status"><span class="check" aria-label="All configured roles exist">&#10004;</span><button type="button" class="button secondary" disabled title="Every configured role exists on every server">Create standard roles</button></span>
+        {{else}}
+        <a class="button secondary" href="/standard-roles" title="Some configured roles are missing on one or more servers">Create standard roles</a>
+        {{end}}
+        <form action="/users/rescan" method="post">
+          <button type="submit" class="button secondary">Rescan Users</button>
+        </form>
+      </div>
     </div>
   </header>
   {{end}}

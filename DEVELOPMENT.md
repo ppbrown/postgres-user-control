@@ -45,7 +45,7 @@ For Google Workspace:
 
 The Google OAuth client must be of type **Web application**, with `http://localhost:8000/auth/callback` as an authorized redirect URI. Sign-in also needs a Workspace admin to trust the app. See [SSO-GOOGLE.md](SSO-GOOGLE.md).
 
-With `dummy_servers: true`, the app uses built-in `fakeprod` and `fakeqa` servers, the `admin`, `readwrite`, and `readonly` roles, and four dummy users in the configured `user_domain`. `partial@your.org` has `readonly` on `fakeprod` and no role on `fakeqa`. Any configured `roles` or `servers` are ignored in this mode.
+With `dummy_servers: true`, the app uses built-in `fakeprod` and `fakeqa` servers, the `admin`, `readwrite`, and `readonly` roles, and four dummy users in the configured `user_domain`. `partial@your.org` has `readonly` on `fakeprod` and no role on `fakeqa`. Any configured `roles` or `servers` are ignored in this mode. `fakeqa` reports `readonly` as missing, so Create standard roles stays active and its page can be previewed.
 
 Start the app with:
 

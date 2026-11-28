@@ -98,6 +98,16 @@ Rescan Users rereads the config file, rebuilds the configured server connections
 
 For each PostgreSQL server, the app finds direct or indirect membership in the configured `roles` and displays the first match, which is why the list must run from highest to lowest power. `Disabled` means the account cannot log in, is absent from that server, or has no configured role membership; it does not inspect other privileges or grants.
 
+### Standard roles
+
+At startup and on each rescan, the app checks that every configured role exists on every server. If so, the **Create standard roles** button is greyed out with a green check. Otherwise it opens a page listing the missing roles per server, the SQL, and an Execute button that runs it on all servers.
+
+The SQL creates the built-in `admin`, `readwrite`, and `readonly` group roles (`NOLOGIN`), each only if no role of that name exists; existing roles are never changed. If your configured `roles` use other names, this does not create them. Everything granted is cluster-wide, so it covers every current and future database. It needs PostgreSQL 14 or later and a superuser connection user (to create `admin`).
+
+- `readonly`: `pg_read_all_data`.
+- `readwrite`: `pg_read_all_data`, `pg_write_all_data`.
+- `admin`: `SUPERUSER`, plus those two, `pg_monitor`, `pg_signal_backend`, and `pg_maintain` (PostgreSQL 17+). PostgreSQL does not pass the `SUPERUSER` attribute to members: a user granted `admin` must run `SET ROLE admin` to act as superuser. The `pg_*` memberships are inherited, so without `SET ROLE` they still have full read, write, monitoring, and maintenance access.
+
 ### Example ESO mapping
 
 Instead of creating the Secret by hand, you can sync it from Azure Key Vault, AWS Secrets Manager, Google Secret Manager, or similar with the External Secrets Operator. An `ExternalSecret` for a Key Vault secret:

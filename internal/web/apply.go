@@ -25,6 +25,7 @@ type applyPlan struct {
 	Kind      string              `json:"kind"`
 	Email     string              `json:"email"`
 	Actions   []postgres.Action   `json:"actions"`
+	Servers   []string            `json:"servers,omitempty"` // standard-roles plans only
 	Expected  []expectedRoleState `json:"expected"`
 	Redirect  string              `json:"redirect"`
 	SessionID string              `json:"session_id"`

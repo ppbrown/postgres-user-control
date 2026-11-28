@@ -102,13 +102,13 @@ func quietly(action func()) {
 
 func TestAuthenticationRequired(t *testing.T) {
 	server, _ := testServer(t, dummyState(dummyRoles()))
-	for _, path := range []string{"/", "/?user=GoodUser%40your.org", "/users/add"} {
+	for _, path := range []string{"/", "/?user=GoodUser%40your.org", "/users/add", "/standard-roles"} {
 		response := request(t, server, nil, http.MethodGet, path, nil)
 		if response.Code != http.StatusSeeOther || !strings.HasPrefix(response.Header().Get("Location"), "/auth/login?next=") {
 			t.Errorf("GET %s = %d, location %q", path, response.Code, response.Header().Get("Location"))
 		}
 	}
-	for _, path := range []string{"/users/add/preview", "/users/add/apply", "/users/rescan", "/roles/preview", "/roles/apply", "/delete/confirm", "/delete/preview", "/delete/apply"} {
+	for _, path := range []string{"/users/add/preview", "/users/add/apply", "/users/rescan", "/roles/preview", "/roles/apply", "/delete/confirm", "/delete/preview", "/delete/apply", "/standard-roles/apply"} {
 		if response := request(t, server, nil, http.MethodPost, path, nil); response.Code != http.StatusUnauthorized {
 			t.Errorf("unauthenticated POST %s status = %d", path, response.Code)
 		}
@@ -373,5 +373,21 @@ func TestRescanUsersReplacesDirectoryOnlyOnSuccess(t *testing.T) {
 	page = serve(http.MethodGet, "/")
 	if page.Code != http.StatusOK || !strings.Contains(page.Body.String(), "0 users") {
 		t.Error("empty directory did not render")
+	}
+}
+
+func TestStandardRolesDummyMode(t *testing.T) {
+	dashboard := serve(t, http.MethodGet, "/", nil)
+	if !strings.Contains(dashboard.Body.String(), `href="/standard-roles"`) {
+		t.Error("dashboard lacks an active Create standard roles button in dummy mode")
+	}
+	page := serve(t, http.MethodGet, "/standard-roles", nil)
+	body := page.Body.String()
+	if page.Code != http.StatusOK || !strings.Contains(body, "fakeqa") || !strings.Contains(body, "CREATE ROLE admin NOLOGIN") ||
+		!strings.Contains(body, "Ensure hardcoded roles on all servers?") || strings.Contains(body, `action="/standard-roles/apply"`) {
+		t.Errorf("GET /standard-roles = %d, body %s", page.Code, body)
+	}
+	if response := serve(t, http.MethodPost, "/standard-roles/apply", url.Values{"plan": {"x"}}); response.Code != http.StatusNotFound {
+		t.Errorf("dummy POST /standard-roles/apply = %d", response.Code)
 	}
 }

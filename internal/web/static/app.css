@@ -50,6 +50,13 @@ select { min-width: 8.5rem; padding: .45rem; border: 1px solid #a9bac7; border-r
 .danger { background: #a33139; }
 .button:disabled { background: #c4cdd5; color: #526c7e; cursor: not-allowed; }
 .secondary { background: #e8eef3; color: #183047; }
+.header-actions { display: flex; align-items: center; flex-wrap: wrap; gap: .7rem; }
+.standard-roles-status { display: inline-flex; align-items: center; gap: .45rem; }
+.check { color: #5fd38a; font-size: 1.3rem; font-weight: 800; line-height: 1; }
+.role-list { display: flex; flex-wrap: wrap; gap: .35rem; }
+.all-present { color: #215f38; font-weight: 700; }
+.ensure-row { display: flex; align-items: center; flex-wrap: wrap; gap: .8rem; border-top: 1px solid #d9e2e9; margin-top: 1.5rem; padding-top: 1.25rem; font-weight: 700; }
+.ensure-row form { margin: 0; }
 .button-row { display: flex; flex-wrap: wrap; gap: .7rem; margin-top: 1.3rem; }
 .error { background: #fff0f0; border-left: 4px solid #a33139; border-radius: 6px; color: #7a2028; padding: .8rem 1rem; margin: 1rem 0; }
 label { display: block; font-weight: 700; margin-bottom: .4rem; }

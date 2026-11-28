@@ -33,3 +33,9 @@ func newDummyDirectory(domain string) dummyDirectory {
 func (d dummyDirectory) ListUsers(context.Context) ([]postgres.User, error) { return d.users, nil }
 
 func (d dummyDirectory) Rescan(context.Context) error { return nil }
+
+// MissingRoles reports a gap so Create standard roles stays active in dummy
+// mode and its page can be previewed.
+func (d dummyDirectory) MissingRoles() map[string][]string {
+	return map[string][]string{"fakeqa": {"readonly"}}
+}

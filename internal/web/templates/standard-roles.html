@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Create standard roles</title>
+  <link rel="icon" href="https://bolthole.com/favicon.ico">
+  <link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+  {{template "subpage-header" .}}
+  <main class="shell narrow">
+    {{if .DummyMode}}<div class="notice" role="status"><strong>Local mode only:</strong> changes disabled</div>{{end}}
+    <section class="panel">
+      <h2>Create standard roles</h2>
+      <p>Configured roles missing on each server:</p>
+      <div class="table-scroll">
+        <table>
+          <thead><tr><th scope="col">Server</th><th scope="col">Missing configured roles</th></tr></thead>
+          <tbody>
+            {{range .Servers}}
+            <tr>
+              <th scope="row">{{.Name}}</th>
+              <td>{{if .Missing}}<span class="role-list">{{range .Missing}}<span class="role-badge" data-role="{{.}}">{{.}}</span>{{end}}</span>{{else}}<span class="all-present">&#10004; All present</span>{{end}}</td>
+            </tr>
+            {{end}}
+          </tbody>
+        </table>
+      </div>
+
+      <section class="sql-preview" aria-labelledby="sql-preview-heading">
+        <h3 id="sql-preview-heading">SQL to run on each server</h3>
+        <p>Creates the standard roles {{range $i, $role := .StandardRoles}}{{if $i}}, {{end}}<strong>{{$role}}</strong>{{end}} as non-login group roles. Roles that already exist are left unchanged. Everything granted is cluster-wide, so it covers every current and future database. <strong>admin</strong> is SUPERUSER: members act as superuser after <code>SET ROLE admin</code>. Requires PostgreSQL 14 or later and a superuser connection user.</p>
+        <div class="sql-server"><pre><code>{{.SQL}}</code></pre></div>
+      </section>
+
+      <div class="ensure-row">
+        <span>Ensure hardcoded roles on all servers?</span>
+        {{if .ApplyToken}}
+        <form action="/standard-roles/apply" method="post">
+          <input type="hidden" name="plan" value="{{.ApplyToken}}">
+          <button type="submit" class="button primary">Execute</button>
+        </form>
+        {{else}}
+        <button type="button" class="button primary" disabled>Execute</button>
+        {{end}}
+      </div>
+      <div class="button-row">
+        <a class="button secondary" href="/">Back to user list</a>
+      </div>
+    </section>
+  </main>
+</body>
+</html>

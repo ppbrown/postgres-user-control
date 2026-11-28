@@ -39,6 +39,7 @@ func (a *app) dashboard(w http.ResponseWriter, r *http.Request) {
 	data := dashboardData{
 		OperatorEmail: operatorEmail(r), BuildID: os.Getenv("BUILD_ID"), ServerNames: a.serverNames,
 		AvailableRoles: a.roles, HasSelection: hasSelection, DummyMode: a.dummyMode,
+		StandardRolesOK: len(a.missingRoles()) == 0,
 	}
 	if hasSelection {
 		data.Selected = a.viewUser(selected)

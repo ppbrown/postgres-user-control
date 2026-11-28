@@ -149,6 +149,8 @@ func (a *app) routes() http.Handler {
 	mux.Handle("POST /delete/confirm", protected(a.deleteConfirmation))
 	mux.Handle("POST /delete/preview", protected(a.deletePreview))
 	mux.Handle("POST /delete/apply", protected(a.deleteApply))
+	mux.Handle("GET /standard-roles", protected(a.standardRolesPage))
+	mux.Handle("POST /standard-roles/apply", protected(a.standardRolesApply))
 	return mux
 }
 
