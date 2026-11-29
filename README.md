@@ -48,9 +48,15 @@ Every signed-in user can manage every PostgreSQL user, so limit who can sign in 
 
 # Deployment
 
-You should normally let CI build the container image from the Dockerfile. The GitHub Actions workflow publishes to `ghcr.io/<owner>/<repo>`, so you can optionally use the container I provided directly. In contrast, the GitLab pipeline would publishes to the project's container registry defined by (`$CI_REGISTRY_IMAGE`). 
+You should normally let CI build the container image from the Dockerfile. The GitHub Actions workflow publishes to `ghcr.io/<owner>/<repo>`, so you can optionally use the container I provided directly.
+(Now viewable in https://github.com/ppbrown/postgres-user-control/pkgs/container/postgres-user-control, aka )
+
+
+ In contrast, the GitLab pipeline would publishes to the project's container registry defined by (`$CI_REGISTRY_IMAGE`). 
 
 The app listens on port 8000. It is expected to run in Kubernetes, with its configuration kept in a key vault (such as Azure Key Vault, synced into the cluster as a Secret) and mounted read-only into the pod at `/run/secrets/postgres-user-control/config.json`. The file holds the PostgreSQL passwords and the identity provider's client secret, so it should not be stored in plain text anywhere else. A local configuration file is for development only; see [DEVELOPMENT.md](DEVELOPMENT.md). [CONFIG.md](CONFIG.md) describes the file and shows how to sync it from a key vault.
+
+A Helm chart is in [helm/](helm/); see [helm/README.md](helm/README.md).
 
 `GET /healthz` returns `200 ok` only after the initial PostgreSQL scan at startup has passed, and from then on reflects the most recent full scan (Rescan Users, or the rescan before each apply): if that scan failed, it returns `503`.
 
