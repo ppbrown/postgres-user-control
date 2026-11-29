@@ -1,0 +1,60 @@
+image:
+  repository: ghcr.io/ppbrown/postgres-user-control
+  # Defaults to the chart's appVersion ("latest"). Set a version such as
+  # "1.2.3" to pin a release.
+  tag: ""
+  # Empty lets Kubernetes decide: Always for "latest", IfNotPresent otherwise.
+  pullPolicy: ""
+
+imagePullSecrets: []
+
+# Name of an existing Secret with a "config.json" key, as described in
+# CONFIG.md. It is mounted read-only at /run/secrets/postgres-user-control.
+# The chart does not create it, so the passwords and client secret never
+# appear in Helm values. Create it by hand or sync it with External Secrets.
+configSecret: postgres-user-control
+
+# Scheme the app serves on port 8000. Set to HTTPS when config.json sets
+# self_signed_cn, tls_cert_file, or letsencrypt_host.
+scheme: HTTP
+
+# Readiness check on /healthz, which returns 503 when the last PostgreSQL
+# scan failed. If config.json sets monitor_ip, /healthz answers only that
+# address and the kubelet's checks get 403, so disable this.
+readinessProbe:
+  enabled: true
+
+service:
+  type: ClusterIP
+  port: 8000
+  annotations: {}
+
+ingress:
+  enabled: false
+  className: ""
+  # With scheme HTTPS, add your controller's backend-protocol annotation,
+  # for example nginx.ingress.kubernetes.io/backend-protocol: HTTPS.
+  annotations: {}
+  hosts:
+    - host: control.example.com
+      paths:
+        - path: /
+          pathType: Prefix
+  tls: []
+  #  - secretName: control-example-com-tls
+  #    hosts:
+  #      - control.example.com
+
+# Persistent storage for the Let's Encrypt cache at
+# /var/lib/postgres-user-control. Needed only with letsencrypt_host.
+persistence:
+  enabled: false
+  storageClass: ""
+  size: 100Mi
+
+resources: {}
+
+podAnnotations: {}
+nodeSelector: {}
+tolerations: []
+affinity: {}

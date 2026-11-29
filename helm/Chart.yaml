@@ -1,0 +1,9 @@
+apiVersion: v2
+name: postgres-user-control
+description: Web app for managing human users' roles across PostgreSQL servers, with SSO sign-in.
+type: application
+version: 0.1.0
+appVersion: "latest"
+home: https://github.com/ppbrown/postgres-user-control
+sources:
+  - https://github.com/ppbrown/postgres-user-control

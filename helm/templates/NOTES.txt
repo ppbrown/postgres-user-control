@@ -1,0 +1,13 @@
+postgres-user-control reads its configuration from the Secret "{{ .Values.configSecret }}" (key "config.json") in namespace {{ .Release.Namespace }}. The pod will not start until that Secret exists.
+
+{{- if .Values.ingress.enabled }}
+
+Open: {{ if .Values.ingress.tls }}https{{ else }}http{{ end }}://{{ (index .Values.ingress.hosts 0).host }}/
+{{- else }}
+
+To try it locally:
+  kubectl -n {{ .Release.Namespace }} port-forward svc/{{ include "puc.fullname" . }} 8000:{{ .Values.service.port }}
+  then open {{ lower .Values.scheme }}://localhost:8000/
+{{- end }}
+
+Register https://<host>/auth/callback with your sign-in provider for each hostname people will use.
