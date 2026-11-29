@@ -1,7 +1,7 @@
 package web
 
 import (
-	"log"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"os"
@@ -62,7 +62,7 @@ func (a *app) addUserPreview(w http.ResponseWriter, r *http.Request) {
 	providerName := a.auth.ProviderName()
 	exists, err := a.auth.UserExists(r.Context(), email)
 	if err != nil {
-		log.Printf("verify %s user: %v", providerName, err)
+		slog.Error("verify user in directory", "provider", providerName, "err", err)
 		render(w, http.StatusServiceUnavailable, "add-user.html", a.addUserFormData(r, values[0],
 			"Unable to verify this "+providerName+" user: "+err.Error()+". Try again, or sign out and sign in again.", r.PostForm))
 		return

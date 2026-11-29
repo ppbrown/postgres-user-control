@@ -5,7 +5,7 @@ import (
 	"crypto/sha256"
 	"crypto/subtle"
 	"encoding/base64"
-	"log"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"time"
@@ -131,7 +131,7 @@ func (s *Service) Callback(w http.ResponseWriter, r *http.Request) {
 }
 
 func signInFailure(w http.ResponseWriter, r *http.Request, reason string) {
-	log.Printf("sign-in callback: %s", reason)
+	slog.Warn("sign-in failed", "reason", reason)
 	http.Redirect(w, r, SignInFailedPath, http.StatusSeeOther)
 }
 

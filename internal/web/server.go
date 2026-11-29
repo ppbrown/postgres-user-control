@@ -6,7 +6,7 @@ import (
 	"context"
 	"fmt"
 	"io/fs"
-	"log"
+	"log/slog"
 	"net/http"
 	"sync"
 	"time"
@@ -63,7 +63,7 @@ func New(ctx context.Context, options Options) (*Server, error) {
 			return nil, fmt.Errorf("load PostgreSQL users: %w", err)
 		}
 		users, _ := current.pgUsers.ListUsers(ctx)
-		log.Printf("Loaded %d users from %d PostgreSQL servers", len(users), len(current.serverNames))
+		slog.Info("loaded PostgreSQL users", "users", len(users), "servers", len(current.serverNames))
 	}
 	return newServer(&app{state: current, auth: options.Auth, config: options.Config, configPath: options.ConfigPath}), nil
 }
@@ -173,7 +173,7 @@ func (a *app) rescanUsers(w http.ResponseWriter, r *http.Request) {
 	a.reloadMu.Lock()
 	defer a.reloadMu.Unlock()
 	if err := a.reloadAndRescan(r.Context()); err != nil {
-		log.Printf("reload configuration and rescan users: %v", err)
+		slog.Error("reload configuration and rescan users", "err", err)
 		http.Error(w, "Unable to reload configuration and rescan users", http.StatusServiceUnavailable)
 		return
 	}

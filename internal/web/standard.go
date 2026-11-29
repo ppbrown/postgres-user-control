@@ -1,7 +1,7 @@
 package web
 
 import (
-	"log"
+	"log/slog"
 	"net/http"
 	"os"
 	"strings"
@@ -36,7 +36,7 @@ func (a *app) standardRolesPage(w http.ResponseWriter, r *http.Request) {
 			SessionID: session.ID, Expires: time.Now().Add(10 * time.Minute).Unix(),
 		})
 		if err != nil || len(token) > 4096 {
-			log.Printf("sign standard roles plan: %v (length %d)", err, len(token))
+			slog.Error("sign standard roles plan", "length", len(token), "err", err)
 			http.Error(w, "Unable to prepare PostgreSQL changes", http.StatusInternalServerError)
 			return
 		}
@@ -71,7 +71,7 @@ func (a *app) standardRolesApply(w http.ResponseWriter, r *http.Request) {
 	}
 	result, err := a.pgUsers.Apply(r.Context(), actions)
 	if err != nil {
-		log.Printf("ensure standard roles by %s: applied=%v failed=%q not_attempted=%v refreshed=%t: %v", session.Subject, result.AppliedServers, result.FailedServer, result.NotAttemptedServers, result.Refreshed, err)
+		slog.Error("apply failed", "kind", standardRolesKind, "actor", session.Subject, "applied", result.AppliedServers, "failed_server", result.FailedServer, "not_attempted", result.NotAttemptedServers, "refreshed", result.Refreshed, "err", err)
 		status := http.StatusServiceUnavailable
 		if len(result.AppliedServers) > 0 || result.OutcomeUncertain {
 			status = http.StatusInternalServerError
@@ -86,7 +86,7 @@ func (a *app) standardRolesApply(w http.ResponseWriter, r *http.Request) {
 		})
 		return
 	}
-	log.Printf("Ensured standard roles on %d server(s) by %s", len(plan.Servers), session.Subject)
+	slog.Info("applied", "kind", standardRolesKind, "actor", session.Subject, "servers", len(plan.Servers))
 	a.setSuccessNotice(w, r, session.ID, "apply", "")
 	http.Redirect(w, r, "/", http.StatusSeeOther)
 }

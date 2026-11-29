@@ -6,7 +6,8 @@ import (
 	"context"
 	"crypto/tls"
 	"flag"
-	"log"
+	"fmt"
+	"log/slog"
 	"net"
 	"net/http"
 	"os"
@@ -21,20 +22,21 @@ import (
 func main() {
 	configPath := flag.String("config", config.DefaultPath, "path to the JSON configuration file")
 	flag.Parse()
+	slog.SetDefault(newLogger())
 
 	cfg, err := config.Load(*configPath)
 	if err != nil {
-		log.Fatalf("configuration: %v", err)
+		fatal("load configuration", err)
 	}
 	authService, err := config.NewAuth(cfg)
 	if err != nil {
-		log.Fatalf("authentication configuration: %v", err)
+		fatal("authentication configuration", err)
 	}
-	log.Printf("Sign-in provider: %s", authService.ProviderName())
+	slog.Info("sign-in provider", "provider", authService.ProviderName())
 
 	handler, err := web.New(context.Background(), web.Options{Auth: authService, Config: cfg, ConfigPath: *configPath})
 	if err != nil {
-		log.Fatal(err)
+		fatal("start web server", err)
 	}
 	defer handler.Close()
 
@@ -45,7 +47,7 @@ func main() {
 	}
 	listener, err := net.Listen("tcp", server.Addr)
 	if err != nil {
-		log.Fatal(err)
+		fatal("listen", err)
 	}
 	port := listener.Addr().(*net.TCPAddr).Port
 	var cert tls.Certificate
@@ -53,7 +55,7 @@ func main() {
 	switch {
 	case cfg.LetsEncryptHost != "":
 		if err := writableDir(letsEncryptCacheDir); err != nil {
-			log.Fatalf("Let's Encrypt cache: %v", err)
+			fatal("Let's Encrypt cache", err)
 		}
 		manager := &autocert.Manager{
 			Prompt:     autocert.AcceptTOS,
@@ -63,36 +65,48 @@ func main() {
 		// Includes acme-tls/1, so TLS-ALPN-01 challenges use this listener.
 		server.TLSConfig = manager.TLSConfig()
 		server.TLSConfig.MinVersion = tls.VersionTLS12
-		log.Printf("Using Let's Encrypt for %s, cache in %s", cfg.LetsEncryptHost, letsEncryptCacheDir)
-		log.Printf("Listening with HTTPS on all interfaces. Check at https://%s/", cfg.LetsEncryptHost)
-		log.Fatal(server.ServeTLS(listener, "", ""))
+		slog.Info("using Let's Encrypt", "host", cfg.LetsEncryptHost, "cache", letsEncryptCacheDir)
+		slog.Info("listening with HTTPS on all interfaces", "url", "https://"+cfg.LetsEncryptHost+"/")
+		fatal("serve", server.ServeTLS(listener, "", ""))
 	case cfg.TLSCertFile != "":
 		// Expect a single unified PEM file to hold the certificate chain and the private key.
 		cert, err = tls.LoadX509KeyPair(cfg.TLSCertFile, cfg.TLSCertFile)
 		if err != nil {
-			log.Fatalf("tls_cert_file: %v", err)
+			fatal("load tls_cert_file", err)
 		}
 		hostname = cert.Leaf.Subject.CommonName
 		if len(cert.Leaf.DNSNames) > 0 {
 			hostname = cert.Leaf.DNSNames[0]
 		}
-		log.Printf("Loaded TLS certificate for %s from %s, expires %s", hostname, cfg.TLSCertFile, cert.Leaf.NotAfter.Format(time.DateOnly))
+		slog.Info("loaded TLS certificate", "host", hostname, "file", cfg.TLSCertFile, "expires", cert.Leaf.NotAfter.Format(time.DateOnly))
 	case cfg.SelfSignedCN != "":
 		var fingerprint string
 		cert, fingerprint, err = web.SelfSignedCertificate(cfg.SelfSignedCN)
 		if err != nil {
-			log.Fatalf("self-signed certificate: %v", err)
+			fatal("generate self-signed certificate", err)
 		}
 		hostname = cfg.SelfSignedCN
-		log.Printf("Generated self-signed certificate for %s, SHA-256 fingerprint %s", hostname, fingerprint)
+		slog.Info("generated self-signed certificate", "host", hostname, "sha256_fingerprint", fingerprint)
 	default:
-		log.Printf("Listening on all interfaces. Check at http://localhost:%d/", port)
-		log.Fatal(server.Serve(listener))
+		slog.Info("listening on all interfaces", "url", fmt.Sprintf("http://localhost:%d/", port))
+		fatal("serve", server.Serve(listener))
 	}
 
 	server.TLSConfig = &tls.Config{Certificates: []tls.Certificate{cert}, MinVersion: tls.VersionTLS12}
-	log.Printf("Listening with HTTPS on all interfaces. Check at https://%s:%d/", hostname, port)
-	log.Fatal(server.ServeTLS(listener, "", ""))
+	slog.Info("listening with HTTPS on all interfaces", "url", fmt.Sprintf("https://%s:%d/", hostname, port))
+	fatal("serve", server.ServeTLS(listener, "", ""))
+}
+
+// newLogger is the one place that decides how app log records are written:
+// key=value text on standard error.
+func newLogger() *slog.Logger {
+	return slog.New(slog.NewTextHandler(os.Stderr, nil))
+}
+
+// fatal logs err and exits.
+func fatal(msg string, err error) {
+	slog.Error(msg, "err", err)
+	os.Exit(1)
 }
 
 // letsEncryptCacheDir holds the Let's Encrypt account key and certificates.

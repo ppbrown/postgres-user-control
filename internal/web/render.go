@@ -4,7 +4,7 @@ import (
 	"bytes"
 	"embed"
 	"html/template"
-	"log"
+	"log/slog"
 	"net/http"
 )
 
@@ -18,7 +18,7 @@ var pages = template.Must(template.ParseFS(assets, "templates/*.html"))
 func render(w http.ResponseWriter, status int, name string, data any) {
 	var output bytes.Buffer
 	if err := pages.ExecuteTemplate(&output, name, data); err != nil {
-		log.Printf("render %s: %v", name, err)
+		slog.Error("render page", "template", name, "err", err)
 		http.Error(w, "Unable to render page", http.StatusInternalServerError)
 		return
 	}

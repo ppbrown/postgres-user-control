@@ -1,7 +1,7 @@
 package web
 
 import (
-	"log"
+	"log/slog"
 	"net/http"
 	"os"
 	"strings"
@@ -52,12 +52,12 @@ func (a *app) setApplyPlan(w http.ResponseWriter, r *http.Request, data *preview
 		SessionID: session.ID, Expires: time.Now().Add(10 * time.Minute).Unix(),
 	})
 	if err != nil {
-		log.Printf("sign PostgreSQL apply plan: %v", err)
+		slog.Error("sign apply plan", "err", err)
 		http.Error(w, "Unable to prepare PostgreSQL changes", http.StatusInternalServerError)
 		return false
 	}
 	if len(value) > 4096 {
-		log.Printf("signed PostgreSQL apply plan exceeds 4096 bytes")
+		slog.Error("signed apply plan exceeds 4096 bytes", "length", len(value))
 		http.Error(w, "Unable to prepare PostgreSQL changes", http.StatusInternalServerError)
 		return false
 	}
@@ -91,7 +91,7 @@ func (a *app) applyPostgresPlan(w http.ResponseWriter, r *http.Request, kind str
 		return
 	}
 	if err := a.pgUsers.Rescan(r.Context()); err != nil {
-		log.Printf("refresh before PostgreSQL apply: %v", err)
+		slog.Error("refresh before apply", "err", err)
 		render(w, http.StatusServiceUnavailable, "apply-error.html", applyErrorData{
 			OperatorEmail: operatorEmail(r),
 			BuildID:       os.Getenv("BUILD_ID"),
@@ -112,7 +112,7 @@ func (a *app) applyPostgresPlan(w http.ResponseWriter, r *http.Request, kind str
 	}
 	result, err := a.pgUsers.Apply(r.Context(), plan.Actions)
 	if err != nil {
-		log.Printf("apply PostgreSQL %s for %s by %s: applied=%v failed=%q not_attempted=%v refreshed=%t: %v", kind, plan.Email, session.Subject, result.AppliedServers, result.FailedServer, result.NotAttemptedServers, result.Refreshed, err)
+		slog.Error("apply failed", "kind", kind, "target", plan.Email, "actor", session.Subject, "applied", result.AppliedServers, "failed_server", result.FailedServer, "not_attempted", result.NotAttemptedServers, "refreshed", result.Refreshed, "err", err)
 		status := http.StatusServiceUnavailable
 		if len(result.AppliedServers) > 0 || result.OutcomeUncertain {
 			status = http.StatusInternalServerError
@@ -127,7 +127,7 @@ func (a *app) applyPostgresPlan(w http.ResponseWriter, r *http.Request, kind str
 		})
 		return
 	}
-	log.Printf("Applied PostgreSQL %s for %s on %d server(s) by %s", kind, plan.Email, len(plan.Actions), session.Subject)
+	slog.Info("applied", "kind", kind, "target", plan.Email, "actor", session.Subject, "servers", len(plan.Actions))
 	switch kind {
 	case "add", "roles":
 		a.setSuccessNotice(w, r, session.ID, "apply", plan.Email)
@@ -141,7 +141,7 @@ func (a *app) setSuccessNotice(w http.ResponseWriter, r *http.Request, sessionID
 	expires := time.Now().Add(time.Minute)
 	value, err := a.auth.Sign(successNotice{Kind: kind, Email: email, SessionID: sessionID, Expires: expires.Unix()})
 	if err != nil {
-		log.Printf("sign success notice: %v", err)
+		slog.Error("sign success notice", "err", err)
 		return
 	}
 	http.SetCookie(w, &http.Cookie{

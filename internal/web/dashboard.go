@@ -1,7 +1,7 @@
 package web
 
 import (
-	"log"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"os"
@@ -108,7 +108,7 @@ func (a *app) readSelection(w http.ResponseWriter, r *http.Request) (postgres.Us
 func (a *app) loadUsers(w http.ResponseWriter, r *http.Request) ([]postgres.User, bool) {
 	users, err := a.pgUsers.ListUsers(r.Context())
 	if err != nil {
-		log.Printf("load PostgreSQL users: %v", err)
+		slog.Error("load PostgreSQL users", "err", err)
 		http.Error(w, "Unable to load users from PostgreSQL", http.StatusServiceUnavailable)
 		return nil, false
 	}
