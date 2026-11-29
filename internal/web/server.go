@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"net/http"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"bolthole.com/postgres-user-control/internal/auth"
@@ -65,7 +66,9 @@ func New(ctx context.Context, options Options) (*Server, error) {
 		users, _ := current.pgUsers.ListUsers(ctx)
 		slog.Info("loaded PostgreSQL users", "users", len(users), "servers", len(current.serverNames))
 	}
-	return newServer(&app{state: current, auth: options.Auth, config: options.Config, configPath: options.ConfigPath}), nil
+	a := &app{state: current, auth: options.Auth, config: options.Config, configPath: options.ConfigPath}
+	a.healthy.Store(true) // the initial scan passed
+	return newServer(a), nil
 }
 
 func newServer(a *app) *Server {
@@ -99,6 +102,9 @@ type app struct {
 	configPath string
 	reloadMu   sync.Mutex
 	stateMu    sync.RWMutex
+	// healthy is what /healthz reports: false until New's initial scan
+	// passes, then whether the most recent full rescan succeeded.
+	healthy atomic.Bool
 }
 
 func openState(c config.Config) (state, error) {
@@ -128,6 +134,11 @@ func (a *app) routes() http.Handler {
 	mux.Handle("GET /static/", http.StripPrefix("/static/", http.FileServer(http.FS(staticFiles))))
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+		if !a.healthy.Load() {
+			w.WriteHeader(http.StatusServiceUnavailable)
+			fmt.Fprint(w, "unhealthy: the last PostgreSQL scan did not succeed\n")
+			return
+		}
 		fmt.Fprint(w, "ok\n")
 	})
 
@@ -156,7 +167,28 @@ func (a *app) routes() http.Handler {
 	mux.Handle("POST /delete/apply", protected(a.deleteApply))
 	mux.Handle("GET /standard-roles", protected(a.standardRolesPage))
 	mux.Handle("POST /standard-roles/apply", protected(a.standardRolesApply))
-	return mux
+	return securityHeaders(mux)
+}
+
+// contentSecurityPolicy allows only the app's own scripts, styles, and
+// requests, plus the favicon, and forbids framing. form-action is left
+// open because the provider sign-out form redirects to the provider.
+const contentSecurityPolicy = "default-src 'self'; img-src 'self' https://bolthole.com; " +
+	"object-src 'none'; base-uri 'none'; frame-ancestors 'none'"
+
+// securityHeaders sets the browser security headers on every response.
+// HSTS is sent only on HTTPS requests.
+func securityHeaders(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		header := w.Header()
+		header.Set("Content-Security-Policy", contentSecurityPolicy)
+		header.Set("X-Content-Type-Options", "nosniff")
+		header.Set("X-Frame-Options", "DENY")
+		if auth.IsSecure(r) {
+			header.Set("Strict-Transport-Security", "max-age=31536000")
+		}
+		next.ServeHTTP(w, r)
+	})
 }
 
 // withState holds the state read lock for the request, so Rescan Users cannot
@@ -172,7 +204,9 @@ func (a *app) withState(next http.Handler) http.Handler {
 func (a *app) rescanUsers(w http.ResponseWriter, r *http.Request) {
 	a.reloadMu.Lock()
 	defer a.reloadMu.Unlock()
-	if err := a.reloadAndRescan(r.Context()); err != nil {
+	err := a.reloadAndRescan(r.Context())
+	a.healthy.Store(err == nil)
+	if err != nil {
 		slog.Error("reload configuration and rescan users", "err", err)
 		http.Error(w, "Unable to reload configuration and rescan users", http.StatusServiceUnavailable)
 		return

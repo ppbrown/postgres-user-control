@@ -90,7 +90,9 @@ func (a *app) applyPostgresPlan(w http.ResponseWriter, r *http.Request, kind str
 		http.Error(w, "Invalid or expired apply request. Review the changes again.", http.StatusBadRequest)
 		return
 	}
-	if err := a.pgUsers.Rescan(r.Context()); err != nil {
+	err := a.pgUsers.Rescan(r.Context())
+	a.healthy.Store(err == nil)
+	if err != nil {
 		slog.Error("refresh before apply", "err", err)
 		render(w, http.StatusServiceUnavailable, "apply-error.html", applyErrorData{
 			OperatorEmail: operatorEmail(r),
@@ -112,7 +114,7 @@ func (a *app) applyPostgresPlan(w http.ResponseWriter, r *http.Request, kind str
 	}
 	result, err := a.pgUsers.Apply(r.Context(), plan.Actions)
 	if err != nil {
-		slog.Error("apply failed", "kind", kind, "target", plan.Email, "actor", session.Subject, "applied", result.AppliedServers, "failed_server", result.FailedServer, "not_attempted", result.NotAttemptedServers, "refreshed", result.Refreshed, "err", err)
+		slog.Error("apply failed", "kind", kind, "target", plan.Email, "actor", actor(session), "applied", result.AppliedServers, "failed_server", result.FailedServer, "not_attempted", result.NotAttemptedServers, "refreshed", result.Refreshed, "err", err)
 		status := http.StatusServiceUnavailable
 		if len(result.AppliedServers) > 0 || result.OutcomeUncertain {
 			status = http.StatusInternalServerError
@@ -127,7 +129,7 @@ func (a *app) applyPostgresPlan(w http.ResponseWriter, r *http.Request, kind str
 		})
 		return
 	}
-	slog.Info("applied", "kind", kind, "target", plan.Email, "actor", session.Subject, "servers", len(plan.Actions))
+	slog.Info("applied", "kind", kind, "target", plan.Email, "actor", actor(session), "servers", len(plan.Actions))
 	switch kind {
 	case "add", "roles":
 		a.setSuccessNotice(w, r, session.ID, "apply", plan.Email)
@@ -135,6 +137,15 @@ func (a *app) applyPostgresPlan(w http.ResponseWriter, r *http.Request, kind str
 		a.setSuccessNotice(w, r, session.ID, "apply", "")
 	}
 	http.Redirect(w, r, plan.Redirect, http.StatusSeeOther)
+}
+
+// actor identifies the operator in logs by their SSO identity (the email
+// shown on the dashboard), falling back to the provider's subject ID.
+func actor(session auth.Session) string {
+	if session.Email != "" {
+		return session.Email
+	}
+	return session.Subject
 }
 
 func (a *app) setSuccessNotice(w http.ResponseWriter, r *http.Request, sessionID, kind, email string) {

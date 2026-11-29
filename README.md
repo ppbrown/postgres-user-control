@@ -43,7 +43,9 @@ For full details of how to configure it for Microsoft Entra SSO or Google SSO, s
 
 Build the container image from the [Dockerfile](Dockerfile), or let CI build it. The GitHub Actions workflow publishes to `ghcr.io/<owner>/<repo>`, and the GitLab pipeline publishes to the project's container registry (`$CI_REGISTRY_IMAGE`). The app listens on port 8000.
 
-However you deploy it, provide its configuration at `/run/secrets/postgres-user-control/config.json`. In Kubernetes, this is typically a Secret mounted read-only into the pod. [CONFIG.md](CONFIG.md) describes the file.
+The app is expected to run in Kubernetes, with its configuration kept in a key vault (such as Azure Key Vault, synced into the cluster as a Secret) and mounted read-only into the pod at `/run/secrets/postgres-user-control/config.json`. The file holds the PostgreSQL passwords and the identity provider's client secret, so it should not be stored in plain text anywhere else. A local configuration file is for development only; see [DEVELOPMENT.md](DEVELOPMENT.md). [CONFIG.md](CONFIG.md) describes the file and shows how to sync it from a key vault.
+
+`GET /healthz` returns `200 ok` only after the initial PostgreSQL scan at startup has passed, and from then on reflects the most recent full scan (Rescan Users, or the rescan before each apply): if that scan failed, it returns `503`.
 
 ### Sign-in
 

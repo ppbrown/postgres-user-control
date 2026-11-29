@@ -49,7 +49,9 @@ func testServer(t *testing.T, s state) (*Server, *auth.Service) {
 	if s.userDomain == "" {
 		s.userDomain = "your.org"
 	}
-	return newServer(&app{state: s, auth: service}), service
+	a := &app{state: s, auth: service}
+	a.healthy.Store(true) // as New does after the initial scan
+	return newServer(a), service
 }
 
 func dummyState(roles []string) state {
@@ -117,6 +119,33 @@ func TestAuthenticationRequired(t *testing.T) {
 		if response := request(t, server, nil, http.MethodGet, path, nil); response.Code != http.StatusOK {
 			t.Errorf("public GET %s status = %d", path, response.Code)
 		}
+	}
+}
+
+func TestHealthBeforeInitialScan(t *testing.T) {
+	server := newServer(&app{state: dummyState(dummyRoles()), auth: testAuth(t, testProvider{})})
+	if response := request(t, server, nil, http.MethodGet, "/healthz", nil); response.Code != http.StatusServiceUnavailable {
+		t.Errorf("health before the initial scan = %d, want 503", response.Code)
+	}
+}
+
+func TestSecurityHeaders(t *testing.T) {
+	server, _ := testServer(t, dummyState(dummyRoles()))
+	response := request(t, server, nil, http.MethodGet, auth.SignedOutPath, nil)
+	header := response.Header()
+	if !strings.Contains(header.Get("Content-Security-Policy"), "frame-ancestors 'none'") ||
+		header.Get("X-Content-Type-Options") != "nosniff" || header.Get("X-Frame-Options") != "DENY" {
+		t.Errorf("security headers = %v", header)
+	}
+	if header.Get("Strict-Transport-Security") != "" {
+		t.Error("HSTS was sent over plain HTTP")
+	}
+	secure := httptest.NewRequest(http.MethodGet, auth.SignedOutPath, nil)
+	secure.Header.Set("X-Forwarded-Proto", "https")
+	recorder := httptest.NewRecorder()
+	server.ServeHTTP(recorder, secure)
+	if recorder.Header().Get("Strict-Transport-Security") == "" {
+		t.Error("HSTS missing over HTTPS")
 	}
 }
 
@@ -370,10 +399,16 @@ func TestRescanUsersReplacesPGUsersOnlyOnSuccess(t *testing.T) {
 	if !strings.Contains(page.Body.String(), "second@your.org") {
 		t.Error("failed rescan discarded the previous PostgreSQL users")
 	}
+	if health := request(t, server, nil, http.MethodGet, "/healthz", nil); health.Code != http.StatusServiceUnavailable {
+		t.Errorf("health after failed rescan = %d, want 503", health.Code)
+	}
 	pgUsers.err = nil
 	pgUsers.next = nil
 	if response := serve(http.MethodPost, "/users/rescan"); response.Code != http.StatusSeeOther {
 		t.Errorf("empty rescan status = %d", response.Code)
+	}
+	if health := request(t, server, nil, http.MethodGet, "/healthz", nil); health.Code != http.StatusOK {
+		t.Errorf("health after successful rescan = %d, want 200", health.Code)
 	}
 	page = serve(http.MethodGet, "/")
 	if page.Code != http.StatusOK || !strings.Contains(page.Body.String(), "0 users") {

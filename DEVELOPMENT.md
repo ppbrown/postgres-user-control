@@ -53,7 +53,7 @@ Start the app with:
 go run . -config <path-to-config.json>
 ```
 
-Open <http://localhost:8000>. The app normally reads `/run/secrets/postgres-user-control/config.json`; `-config` selects the local file. `GET /healthz` returns `ok`.
+Open <http://localhost:8000>. The app normally reads `/run/secrets/postgres-user-control/config.json`; `-config` selects the local file. `GET /healthz` returns `ok`, or `503` if the most recent PostgreSQL scan failed.
 
 Run the Go checks:
 
