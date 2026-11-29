@@ -28,9 +28,11 @@ All settings, with comments, are in [values.yaml](values.yaml). The ones you are
 |---|---|---|
 | `image.tag` | `latest` | Set a version such as `1.2.3` to pin a release. |
 | `configSecret` | `postgres-user-control` | Name of the Secret holding `config.json`. |
-| `scheme` | `HTTP` | Set to `HTTPS` when `config.json` sets `self_signed_cn`, `tls_cert_file`, or `letsencrypt_host`. Otherwise the health check fails. |
+| `tls.selfSigned` | `true` | Serve HTTPS with a self-signed certificate generated at each startup, unless `config.json` sets its own TLS option. Set to `false` for plain HTTP. |
+| `tls.selfSignedCN` | Service DNS name | Hostname in the self-signed certificate, such as `control.your.org`. |
+| `scheme` | from `tls.selfSigned` | Scheme for the health check. Set to `HTTPS` only if `tls.selfSigned` is `false` but `config.json` sets a TLS option. |
 | `readinessProbe.enabled` | `true` | Set to `false` when `config.json` sets `monitor_ip`, because `/healthz` then refuses Kubernetes' own checks. |
-| `ingress.enabled` | `false` | With `scheme: HTTPS`, add your ingress controller's backend-protocol annotation. The Ingress must pass the original `Host` header and set `X-Forwarded-Proto: https` (see [CONFIG.md](../CONFIG.md#reverse-proxies-and-redirect-uris)). |
+| `ingress.enabled` | `false` | While the app serves HTTPS, add your ingress controller's backend-protocol annotation, and don't verify the upstream certificate, since it changes at each restart. The Ingress must pass the original `Host` header and set `X-Forwarded-Proto: https` (see [CONFIG.md](../CONFIG.md#reverse-proxies-and-redirect-uris)). |
 | `persistence.enabled` | `false` | A small volume for the Let's Encrypt cache. Needed only with `letsencrypt_host`. |
 
 ## Behavior

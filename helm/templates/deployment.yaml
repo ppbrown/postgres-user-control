@@ -44,6 +44,11 @@ spec:
             readOnlyRootFilesystem: true
             capabilities:
               drop: ["ALL"]
+          {{- if .Values.tls.selfSigned }}
+          env:
+            - name: SELF_SIGNED_CN
+              value: {{ .Values.tls.selfSignedCN | default (printf "%s.%s.svc" (include "puc.fullname" .) .Release.Namespace) | quote }}
+          {{- end }}
           ports:
             - name: http
               containerPort: 8000
@@ -56,7 +61,7 @@ spec:
             httpGet:
               path: /healthz
               port: http
-              scheme: {{ .Values.scheme }}
+              scheme: {{ include "puc.scheme" . }}
             periodSeconds: 10
           {{- end }}
           volumeMounts:

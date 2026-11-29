@@ -6,6 +6,10 @@
 {{- end -}}
 {{- end -}}
 
+{{- define "puc.scheme" -}}
+{{- .Values.scheme | default (ternary "HTTPS" "HTTP" .Values.tls.selfSigned) -}}
+{{- end -}}
+
 {{- define "puc.selectorLabels" -}}
 app.kubernetes.io/name: {{ .Chart.Name }}
 app.kubernetes.io/instance: {{ .Release.Name }}

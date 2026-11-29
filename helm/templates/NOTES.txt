@@ -7,7 +7,7 @@ Open: {{ if .Values.ingress.tls }}https{{ else }}http{{ end }}://{{ (index .Valu
 
 To try it locally:
   kubectl -n {{ .Release.Namespace }} port-forward svc/{{ include "puc.fullname" . }} 8000:{{ .Values.service.port }}
-  then open {{ lower .Values.scheme }}://localhost:8000/
+  then open {{ include "puc.scheme" . | lower }}://localhost:8000/
 {{- end }}
 
 Register https://<host>/auth/callback with your sign-in provider for each hostname people will use.
