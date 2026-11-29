@@ -10,6 +10,8 @@ import (
 	"net/url"
 	"strings"
 
+	"golang.org/x/oauth2"
+
 	"bolthole.com/postgres-user-control/internal/auth/oidc"
 )
 
@@ -32,10 +34,12 @@ func (p *Provider) UserExists(ctx context.Context, sessionID, email string) (boo
 	return exists, err
 }
 
-func (p *Provider) refresh(ctx context.Context, refreshToken string) (oidc.TokenResponse, error) {
-	token, err := p.tokenClient().Refresh(ctx, refreshToken, graphScope+" offline_access")
+// refresh sends no scope, so the new tokens carry the scopes consented at
+// sign-in; scope is optional on Entra's refresh_token grant.
+func (p *Provider) refresh(ctx context.Context, refreshToken string) (*oauth2.Token, error) {
+	token, err := oidc.Refresh(ctx, p.http, p.oauthConfig(""), refreshToken)
 	if err != nil {
-		return oidc.TokenResponse{}, fmt.Errorf("Microsoft Graph token refresh failed: %w", err)
+		return nil, fmt.Errorf("Microsoft Graph token refresh failed: %w", err)
 	}
 	return token, nil
 }

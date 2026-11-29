@@ -5,6 +5,8 @@ import (
 	"errors"
 	"sync"
 	"time"
+
+	"golang.org/x/oauth2"
 )
 
 // Tokens are the delegated tokens held for one app session.
@@ -16,7 +18,7 @@ type Tokens struct {
 }
 
 // RefreshFunc redeems a refresh token at the provider's token endpoint.
-type RefreshFunc func(ctx context.Context, refreshToken string) (TokenResponse, error)
+type RefreshFunc func(ctx context.Context, refreshToken string) (*oauth2.Token, error)
 
 // TokenStore keeps delegated tokens in memory, keyed by app session ID.
 // Tokens are never persisted, so sessions do not survive a restart and are
@@ -104,7 +106,7 @@ func (s *TokenStore) AccessToken(ctx context.Context, sessionID string, forceRef
 	if err != nil {
 		return "", err
 	}
-	if refreshed.AccessToken == "" || refreshed.ExpiresIn <= 0 {
+	if refreshed == nil || refreshed.AccessToken == "" || refreshed.Expiry.IsZero() {
 		return "", errors.New("invalid token refresh response")
 	}
 	if refreshed.RefreshToken == "" {
@@ -112,7 +114,7 @@ func (s *TokenStore) AccessToken(ctx context.Context, sessionID string, forceRef
 	}
 	token = Tokens{
 		AccessToken: refreshed.AccessToken, RefreshToken: refreshed.RefreshToken,
-		Expires: time.Now().Add(time.Duration(refreshed.ExpiresIn) * time.Second), SessionExpires: token.SessionExpires,
+		Expires: refreshed.Expiry, SessionExpires: token.SessionExpires,
 	}
 
 	s.mu.Lock()
@@ -132,10 +134,10 @@ func (s *TokenStore) AccessToken(ctx context.Context, sessionID string, forceRef
 }
 
 // TokensFrom converts a successful code exchange into stored tokens.
-func TokensFrom(response TokenResponse, sessionExpires time.Time) Tokens {
+func TokensFrom(response *oauth2.Token, sessionExpires time.Time) Tokens {
 	return Tokens{
 		AccessToken: response.AccessToken, RefreshToken: response.RefreshToken,
-		Expires:        time.Now().Add(time.Duration(response.ExpiresIn) * time.Second),
+		Expires:        response.Expiry,
 		SessionExpires: sessionExpires,
 	}
 }

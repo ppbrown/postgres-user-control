@@ -10,6 +10,8 @@ import (
 	"net/url"
 	"strings"
 
+	"golang.org/x/oauth2"
+
 	"bolthole.com/postgres-user-control/internal/auth/oidc"
 )
 
@@ -34,10 +36,10 @@ func (p *Provider) UserExists(ctx context.Context, sessionID, email string) (boo
 	return exists, err
 }
 
-func (p *Provider) refresh(ctx context.Context, refreshToken string) (oidc.TokenResponse, error) {
-	token, err := p.tokenClient().Refresh(ctx, refreshToken, "")
+func (p *Provider) refresh(ctx context.Context, refreshToken string) (*oauth2.Token, error) {
+	token, err := oidc.Refresh(ctx, p.http, p.oauthConfig(""), refreshToken)
 	if err != nil {
-		return oidc.TokenResponse{}, fmt.Errorf("Google token refresh failed: %w", err)
+		return nil, fmt.Errorf("Google token refresh failed: %w", err)
 	}
 	return token, nil
 }

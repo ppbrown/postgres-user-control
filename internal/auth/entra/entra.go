@@ -5,12 +5,15 @@ package entra
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
 	"strings"
+	"sync"
+
+	gooidc "github.com/coreos/go-oidc/v3/oidc"
+	"golang.org/x/oauth2"
 
 	"bolthole.com/postgres-user-control/internal/auth"
 	"bolthole.com/postgres-user-control/internal/auth/oidc"
@@ -51,6 +54,9 @@ type Provider struct {
 	graphURL  string
 	http      *http.Client
 	tokens    *oidc.TokenStore
+
+	verifierOnce sync.Once
+	verifier     *gooidc.IDTokenVerifier
 }
 
 var _ auth.Provider = (*Provider)(nil)
@@ -81,31 +87,28 @@ func (p *Provider) SessionActive(sessionID string) bool { return p.tokens.Active
 func (p *Provider) EndSession(sessionID string) { p.tokens.Delete(sessionID) }
 
 func (p *Provider) AuthCodeURL(request auth.AuthRequest) string {
-	params := url.Values{
-		"client_id": {p.config.ClientID}, "response_type": {"code"}, "redirect_uri": {request.RedirectURL},
-		"response_mode": {"query"}, "scope": {"openid profile email offline_access " + graphScope},
-		"state": {request.State}, "nonce": {request.Nonce},
-		"code_challenge": {request.CodeChallenge}, "code_challenge_method": {"S256"},
-	}
-	return p.authority + "/oauth2/v2.0/authorize?" + params.Encode()
+	return p.oauthConfig(request.RedirectURL).AuthCodeURL(request.State,
+		oauth2.SetAuthURLParam("response_mode", "query"), oauth2.SetAuthURLParam("nonce", request.Nonce),
+		oauth2.SetAuthURLParam("code_challenge", request.CodeChallenge), oauth2.SetAuthURLParam("code_challenge_method", "S256"))
 }
 
-func (p *Provider) tokenClient() oidc.Client {
-	return oidc.Client{
-		TokenURL: p.authority + "/oauth2/v2.0/token", ClientID: p.config.ClientID,
-		ClientSecret: p.config.ClientSecret, HTTP: p.http,
-	}
+// oauthConfig is built per call, so its endpoints follow the current
+// authority. redirectURL may be empty for a token refresh.
+func (p *Provider) oauthConfig(redirectURL string) *oauth2.Config {
+	return oidc.OAuthConfig(p.config.ClientID, p.config.ClientSecret,
+		p.authority+"/oauth2/v2.0/authorize", p.authority+"/oauth2/v2.0/token", redirectURL,
+		"openid", "profile", "email", "offline_access", graphScope)
 }
 
 func (p *Provider) Exchange(ctx context.Context, request auth.ExchangeRequest) (auth.Identity, error) {
-	token, err := p.tokenClient().Exchange(ctx, request.Code, request.Verifier, request.RedirectURL)
+	token, err := oidc.Exchange(ctx, p.http, p.oauthConfig(request.RedirectURL), request.Code, request.Verifier)
 	if err != nil {
 		return auth.Identity{}, err
 	}
-	if token.AccessToken == "" || token.ExpiresIn <= 0 {
+	if token.Expiry.IsZero() {
 		return auth.Identity{}, errors.New("token response did not include Microsoft Graph access")
 	}
-	claims, err := p.validateIDToken(ctx, token.IDToken, request.Nonce)
+	claims, err := p.validateIDToken(ctx, oidc.IDToken(token), request.Nonce)
 	if err != nil {
 		return auth.Identity{}, fmt.Errorf("identity token validation failed: %w", err)
 	}
@@ -133,19 +136,17 @@ type idClaims struct {
 }
 
 func (p *Provider) validateIDToken(ctx context.Context, token, nonce string) (idClaims, error) {
-	payload, err := oidc.VerifyRS256(ctx, p.http, p.authority+"/discovery/v2.0/keys", token)
+	verified, err := p.idTokenVerifier().Verify(ctx, token)
 	if err != nil {
 		return idClaims{}, err
 	}
 	var claims idClaims
-	if err := json.Unmarshal(payload, &claims); err != nil {
+	if err := verified.Claims(&claims); err != nil {
 		return idClaims{}, err
 	}
 	switch {
 	case claims.Issuer != p.authority+"/v2.0":
 		return idClaims{}, errors.New("issuer mismatch")
-	case claims.Audience != p.config.ClientID:
-		return idClaims{}, errors.New("audience mismatch")
 	case claims.TenantID != p.config.TenantID:
 		return idClaims{}, errors.New("tenant mismatch")
 	case claims.Version != "2.0" || claims.Subject == "" || claims.ObjectID == "" ||
@@ -154,10 +155,16 @@ func (p *Provider) validateIDToken(ctx context.Context, token, nonce string) (id
 	case claims.Nonce != nonce:
 		return idClaims{}, errors.New("nonce mismatch")
 	}
-	if err := oidc.CheckLifetime(claims.Expires, claims.IssuedAt, claims.NotBefore); err != nil {
-		return idClaims{}, err
-	}
 	return claims, nil
+}
+
+// idTokenVerifier is built on first use, so its key set URL follows the
+// final authority.
+func (p *Provider) idTokenVerifier() *gooidc.IDTokenVerifier {
+	p.verifierOnce.Do(func() {
+		p.verifier = oidc.NewIDTokenVerifier(p.http, p.authority+"/discovery/v2.0/keys", p.config.ClientID)
+	})
+	return p.verifier
 }
 
 func validTenantID(id string) bool {

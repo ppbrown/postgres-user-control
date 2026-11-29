@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"golang.org/x/oauth2"
 )
 
 func TestEndpointFailureOmitsSensitiveResponseFields(t *testing.T) {
@@ -39,12 +41,12 @@ func TestTokenStoreRefresh(t *testing.T) {
 	store := NewTokenStore()
 	store.Put("session", Tokens{AccessToken: "old", RefreshToken: "old-refresh", Expires: time.Now().Add(-time.Minute), SessionExpires: time.Now().Add(time.Hour)})
 	calls := 0
-	refresh := func(_ context.Context, refreshToken string) (TokenResponse, error) {
+	refresh := func(_ context.Context, refreshToken string) (*oauth2.Token, error) {
 		calls++
 		if refreshToken != "old-refresh" {
 			t.Errorf("refresh token = %q", refreshToken)
 		}
-		return TokenResponse{AccessToken: "new", ExpiresIn: 3600}, nil
+		return &oauth2.Token{AccessToken: "new", Expiry: time.Now().Add(time.Hour)}, nil
 	}
 	token, err := store.AccessToken(context.Background(), "session", false, refresh)
 	if err != nil || token != "new" {
@@ -57,7 +59,7 @@ func TestTokenStoreRefresh(t *testing.T) {
 	if token, err := store.AccessToken(context.Background(), "session", false, refresh); err != nil || token != "new" || calls != 1 {
 		t.Errorf("fresh token was refreshed again: %q, %v, calls=%d", token, err, calls)
 	}
-	failing := func(context.Context, string) (TokenResponse, error) { return TokenResponse{}, errors.New("down") }
+	failing := func(context.Context, string) (*oauth2.Token, error) { return nil, errors.New("down") }
 	if _, err := store.AccessToken(context.Background(), "session", true, failing); err == nil {
 		t.Error("forced refresh failure was not reported")
 	}

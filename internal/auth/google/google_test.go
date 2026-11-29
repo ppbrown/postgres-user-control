@@ -45,6 +45,7 @@ func fakeGoogle(t *testing.T, provider *Provider, claims *map[string]any) {
 			if r.PostForm.Get("grant_type") != "authorization_code" || r.PostForm.Get("client_secret") != "client-secret" || r.PostForm.Get("code") != "code" {
 				t.Errorf("bad token exchange fields: %v", r.PostForm)
 			}
+			w.Header().Set("Content-Type", "application/json")
 			_ = json.NewEncoder(w).Encode(map[string]any{
 				"id_token": signer.Sign(t, *claims), "access_token": "access", "refresh_token": "refresh", "expires_in": 3599,
 			})
@@ -153,6 +154,7 @@ func TestDirectoryLookup(t *testing.T) {
 				t.Errorf("bad refresh request: %v", r.PostForm)
 			}
 			refreshed = true
+			w.Header().Set("Content-Type", "application/json")
 			_ = json.NewEncoder(w).Encode(map[string]any{"access_token": "new-access", "expires_in": 3599})
 			return
 		}

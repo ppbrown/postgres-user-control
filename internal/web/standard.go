@@ -71,7 +71,7 @@ func (a *app) standardRolesApply(w http.ResponseWriter, r *http.Request) {
 	}
 	result, err := a.pgUsers.Apply(r.Context(), actions)
 	if err != nil {
-		slog.Error("apply failed", "kind", standardRolesKind, "actor", session.Subject, "applied", result.AppliedServers, "failed_server", result.FailedServer, "not_attempted", result.NotAttemptedServers, "refreshed", result.Refreshed, "err", err)
+		slog.Error("apply failed", "kind", standardRolesKind, "actor", actor(session), "applied", result.AppliedServers, "failed_server", result.FailedServer, "not_attempted", result.NotAttemptedServers, "refreshed", result.Refreshed, "err", err)
 		status := http.StatusServiceUnavailable
 		if len(result.AppliedServers) > 0 || result.OutcomeUncertain {
 			status = http.StatusInternalServerError
@@ -86,7 +86,7 @@ func (a *app) standardRolesApply(w http.ResponseWriter, r *http.Request) {
 		})
 		return
 	}
-	slog.Info("applied", "kind", standardRolesKind, "actor", session.Subject, "servers", len(plan.Servers))
+	slog.Info("applied", "kind", standardRolesKind, "actor", actor(session), "servers", len(plan.Servers))
 	a.setSuccessNotice(w, r, session.ID, "apply", "")
 	http.Redirect(w, r, "/", http.StatusSeeOther)
 }
