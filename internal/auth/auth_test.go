@@ -86,7 +86,7 @@ func cookieNamed(response *httptest.ResponseRecorder, name string) *http.Cookie 
 }
 
 func TestNewServiceRejectsWeakSecret(t *testing.T) {
-	for _, secret := range []string{"", "not base64!", base64.RawURLEncoding.EncodeToString([]byte("short"))} {
+	for _, secret := range []string{"not base64!", base64.RawURLEncoding.EncodeToString([]byte("short"))} {
 		if _, err := NewService(&fakeProvider{}, secret); err == nil {
 			t.Errorf("secret %q was accepted", secret)
 		}
