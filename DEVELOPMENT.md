@@ -6,11 +6,21 @@ If you dont plan on tweaking the code yourself,  you should just skip this file.
 
 # Requirements
 
-Install Go 1.27.2. Local development still signs in through a real provider, so set one up as described in [CONFIG.md](CONFIG.md) and register `http://localhost:8000/auth/callback` as a redirect URI.
+Install Go 1.27.2.
 
 For local dummy data, save a file such as [local/config.json](local/config.json) (which git ignores) and populate it with one of the examples from below, replacing the placeholders. 
 
-Note that when testing the program, the (Add User) call checks that the constructed `<name>@<user_domain>` user exists in the provider's directory, even when `dummy_servers` is enabled. Dummy mode only prevents PostgreSQL access.
+The simplest setup needs no sign-in provider at all. With `developer_email`, every request is signed in as that address. It only works with `dummy_servers`, and Add User does not check that the new user exists in any directory:
+
+```json
+{
+  "user_domain": "your.org",
+  "developer_email": "dev@your.org",
+  "dummy_servers": true
+}
+```
+
+To test sign-in itself, use a real SSO provider instead, set up as described in [CONFIG.md](CONFIG.md), and register `http://localhost:8000/auth/callback` as a redirect URI. Then Add User checks that the constructed `<name>@<user_domain>` user exists in the provider's directory, even when `dummy_servers` is enabled. Dummy mode only prevents PostgreSQL access.
 
 For Microsoft Entra:
 
@@ -38,8 +48,6 @@ For Google Workspace:
   "dummy_servers": true
 }
 ```
-
-`hosted_domain` is left out of the Google example, so it defaults to `user_domain`. Only accounts in that Workspace domain can sign in. 
 
 The Google OAuth client must be of type **Web application**, with `http://localhost:8000/auth/callback` as an authorized redirect URI. Sign-in also needs a Workspace admin to trust the app. See [SSO-GOOGLE.md](SSO-GOOGLE.md).
 

@@ -39,13 +39,13 @@ Google says Admin console changes can take up to 24 hours to apply, though they 
 ```json
   "google": {
     "client_id": "123456789012-abc.apps.googleusercontent.com",
-    "client_secret": "replace-with-google-client-secret",
-    "hosted_domain": "your.org"
+    "client_secret": "replace-with-google-client-secret"
   },
 ```
 
 - `client_id` and `client_secret` (required): from the OAuth client in step 5.
-- `hosted_domain` (optional, defaults to `user_domain`): the Workspace domain allowed to sign in. The app rejects any account whose ID token does not carry this domain in its `hd` claim, including personal Gmail accounts. It also requires a verified email address.
+
+Only accounts in the `user_domain` Workspace domain can sign in. The app rejects any account whose ID token does not carry that domain in its `hd` claim, including personal Gmail accounts. It also requires a verified email address.
 
 Restart the app after changing the `google` block. Rescan Users does not apply those changes.
 

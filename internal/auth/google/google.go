@@ -24,9 +24,9 @@ const directoryScope = "https://www.googleapis.com/auth/admin.directory.user.rea
 type Config struct {
 	ClientID     string `json:"client_id"`
 	ClientSecret string `json:"client_secret"`
-	// HostedDomain is the Workspace domain allowed to sign in. The config
-	// loader defaults it to user_domain.
-	HostedDomain string `json:"hosted_domain"`
+	// HostedDomain is the Workspace domain allowed to sign in. It is not read
+	// from the file: the config loader sets it to user_domain.
+	HostedDomain string `json:"-"`
 }
 
 // Validate checks that all fields are present.
@@ -35,7 +35,7 @@ func (c Config) Validate() error {
 		return errors.New("google.client_id and client_secret are required")
 	}
 	if c.HostedDomain == "" {
-		return errors.New("google.hosted_domain is required")
+		return errors.New("google hosted domain is not set")
 	}
 	return nil
 }

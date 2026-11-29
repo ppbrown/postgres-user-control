@@ -99,20 +99,11 @@ func TestProviderDetection(t *testing.T) {
 			t.Fatalf("Google config: %v", err)
 		}
 		if loaded.Google.HostedDomain != "your.org" {
-			t.Errorf("hosted_domain = %q, want it to default to user_domain", loaded.Google.HostedDomain)
+			t.Errorf("hosted domain = %q, want user_domain", loaded.Google.HostedDomain)
 		}
 		service, err := NewAuth(loaded)
 		if err != nil || service.ProviderName() != "Google Workspace" {
 			t.Fatalf("Google provider = %v, %v", service, err)
-		}
-	})
-	t.Run("explicit hosted domain", func(t *testing.T) {
-		config := validConfig()
-		config.Entra = nil
-		config.Google = &google.Config{ClientID: "google-client", ClientSecret: "google-secret", HostedDomain: "Workspace.Example"}
-		loaded, err := load(t, config)
-		if err != nil || loaded.Google.HostedDomain != "Workspace.Example" {
-			t.Fatalf("hosted_domain = %+v, %v", loaded.Google, err)
 		}
 	})
 	t.Run("proxy mode", func(t *testing.T) {
@@ -125,6 +116,18 @@ func TestProviderDetection(t *testing.T) {
 		service, err := NewAuth(loaded)
 		if err != nil || service.ProviderName() != "reverse proxy" {
 			t.Fatalf("proxy service = %v, %v", service, err)
+		}
+	})
+	t.Run("developer mode", func(t *testing.T) {
+		config := validConfig()
+		config.Entra, config.DummyServers, config.DeveloperEmail = nil, true, "dev@your.org"
+		loaded, err := load(t, config)
+		if err != nil {
+			t.Fatalf("developer config: %v", err)
+		}
+		service, err := NewAuth(loaded)
+		if err != nil || service.ProviderName() != "developer mode" {
+			t.Fatalf("developer service = %v, %v", service, err)
 		}
 	})
 	t.Run("without session secret", func(t *testing.T) {
@@ -156,7 +159,10 @@ func TestProviderDetection(t *testing.T) {
 		{"incomplete google", func(c *Config) { c.Entra, c.Google = nil, &google.Config{ClientID: "id"} }, "google.client_id and client_secret"},
 		{"short session secret", func(c *Config) { c.SessionSecret = "c2hvcnQ" }, "session_secret"},
 		{"invalid proxy ip", func(c *Config) { c.Entra, c.ProxyIP = nil, "10.0.0.0/8" }, "proxy_ip"},
-		{"invalid monitor ip", func(c *Config) { c.MonitorIP = "node.local" }, "monitor_ip"}} {
+		{"invalid monitor ip", func(c *Config) { c.MonitorIP = "node.local" }, "monitor_ip"},
+		{"invalid developer email", func(c *Config) { c.Entra, c.DummyServers, c.DeveloperEmail = nil, true, "dev" }, "developer_email must be an email"},
+		{"developer email without dummy servers", func(c *Config) { c.Entra, c.DeveloperEmail = nil, "dev@your.org" }, "requires dummy_servers"},
+		{"developer email with sso", func(c *Config) { c.DummyServers, c.DeveloperEmail = true, "dev@your.org" }, "cannot be combined"}} {
 		t.Run(test.name, func(t *testing.T) {
 			config := validConfig()
 			test.change(&config)

@@ -38,7 +38,7 @@ The app reads one JSON file at startup: `/run/secrets/postgres-user-control/conf
 Required (`roles` and `servers` are not needed when `dummy_servers` is true):
 
 - `user_domain`: the email domain of the users this app manages, such as `your.org`. The app lists and manages only PostgreSQL roles named `<name>@<user_domain>`, and Add User creates roles in that domain. Use the domain of your users' sign-in addresses, because Add User checks that the new user exists in your directory.
-- `entra` or `google`: the sign-in provider. Its items are described in [SSO-ENTRA.md](SSO-ENTRA.md) and [SSO-GOOGLE.md](SSO-GOOGLE.md). Leave both out only when `proxy_ip` is set; see [Proxy mode](#proxy-mode).
+- `entra` or `google`: the sign-in provider. Its items are described in [SSO-ENTRA.md](SSO-ENTRA.md) and [SSO-GOOGLE.md](SSO-GOOGLE.md). Leave both out only when `proxy_ip` is set (see [Proxy mode](#proxy-mode)), or `developer_email` is set.
 - `roles`: the available role names, ordered from highest to lowest power. Use at least one unique, non-empty role. Do not include `Disabled` or `none`; `Disabled` is built into the app.
 - `servers`: each server needs a unique `name`, plus `hostname`, `connection_user`, and `password`. `port` defaults to `5432`, and `database` defaults to `postgres`. Connections require TLS but do not verify the server certificate. The connection user must be allowed to run the reviewed `CREATE ROLE`, `ALTER ROLE`, `GRANT`, `REVOKE`, and `DROP ROLE` statements.
 
@@ -51,6 +51,7 @@ Optional:
 - `dummy_servers`: use built-in fake servers instead of `roles` and `servers`. See [DEVELOPMENT.md](DEVELOPMENT.md).
 - `proxy_ip`: a single IP address, such as `10.9.9.5`. The app then rejects requests from any other address with `403`, except `/healthz`. With no `entra` or `google` block, it also turns on [proxy mode](#proxy-mode).
 - `monitor_ip`: a single IP address, such as `10.9.9.6`. `/healthz` then answers only requests from this address, and returns `403` to all others. Changing it needs a restart.
+- `developer_email`: an email address, such as `dev@your.org`. For local development only: every request is signed in as this address, with no `entra` or `google` block. It requires `dummy_servers` to be true, and cannot be combined with `entra`, `google`, or `proxy_ip`. Add User does not check the directory. See [DEVELOPMENT.md](DEVELOPMENT.md).
 
 Set at most one of the three TLS settings. Without any, the app serves plain HTTP.
 

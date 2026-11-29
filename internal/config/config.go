@@ -21,7 +21,7 @@ const DefaultPath = "/run/secrets/postgres-user-control/config.json"
 
 // Config is the whole configuration file. At most one of Entra and Google is
 // set; which one is present selects the identity provider. With neither,
-// ProxyIP must be set and the app runs in proxy mode.
+// ProxyIP (proxy mode) or DeveloperEmail (developer mode) must be set.
 type Config struct {
 	UserDomain    string         `json:"user_domain"`
 	SessionSecret string         `json:"session_secret"`
@@ -34,10 +34,14 @@ type Config struct {
 	ProxyIP string `json:"proxy_ip"`
 	// MonitorIP, when set, makes the app accept /healthz requests only from
 	// this IP address.
-	MonitorIP    string                  `json:"monitor_ip"`
-	DummyServers bool                    `json:"dummy_servers"`
-	Roles        []string                `json:"roles"`
-	Servers      []postgres.ServerConfig `json:"servers"`
+	MonitorIP string `json:"monitor_ip"`
+	// DeveloperEmail, when set, enables developer mode: every request is
+	// signed in as this email, with no identity provider. It requires
+	// DummyServers.
+	DeveloperEmail string                  `json:"developer_email"`
+	DummyServers   bool                    `json:"dummy_servers"`
+	Roles          []string                `json:"roles"`
+	Servers        []postgres.ServerConfig `json:"servers"`
 	// SelfSignedCN, when set, makes the app serve HTTPS with a certificate
 	// for this hostname, generated in memory at startup.
 	SelfSignedCN string `json:"self_signed_cn"`
@@ -120,6 +124,18 @@ func (c *Config) validate() error {
 		}
 		*setting.value = ip.String()
 	}
+	if c.DeveloperEmail != "" {
+		local, domain, ok := strings.Cut(c.DeveloperEmail, "@")
+		if !ok || local == "" || strings.ContainsAny(local, " \t") || !validDNSName(domain, 1) {
+			return errors.New("developer_email must be an email address such as user@example.com")
+		}
+		if !c.DummyServers {
+			return errors.New("developer_email requires dummy_servers to be true")
+		}
+		if c.Entra != nil || c.Google != nil || c.ProxyIP != "" {
+			return errors.New("developer_email cannot be combined with entra, google, or proxy_ip")
+		}
+	}
 	switch {
 	case c.Entra != nil && c.Google != nil:
 		return errors.New("configure only one identity provider: entra or google")
@@ -128,16 +144,16 @@ func (c *Config) validate() error {
 			return err
 		}
 	case c.Google != nil:
-		if c.Google.HostedDomain == "" {
-			c.Google.HostedDomain = c.UserDomain
-		}
+		c.Google.HostedDomain = c.UserDomain
 		if err := c.Google.Validate(); err != nil {
 			return err
 		}
 	case c.ProxyIP != "":
 		// Proxy mode: the proxy at ProxyIP authenticates operators.
+	case c.DeveloperEmail != "":
+		// Developer mode: every request is signed in as DeveloperEmail.
 	default:
-		return errors.New("configure an identity provider: an entra or google block is required, or set proxy_ip")
+		return errors.New("configure an identity provider: an entra or google block is required, or set proxy_ip or developer_email")
 	}
 
 	if c.DummyServers {
@@ -190,6 +206,9 @@ func NewAuth(c Config) (*auth.Service, error) {
 	if c.ProxyMode() {
 		return auth.NewProxyService(c.SessionSecret)
 	}
+	if c.DeveloperEmail != "" {
+		return auth.NewDeveloperService(c.DeveloperEmail, c.SessionSecret)
+	}
 	provider, err := NewProvider(c)
 	if err != nil {
 		return nil, err
@@ -200,7 +219,8 @@ func NewAuth(c Config) (*auth.Service, error) {
 // SameAuth reports whether two configurations have identical sign-in
 // settings. Sign-in settings cannot change without a restart.
 func SameAuth(a, b Config) bool {
-	return a.SessionSecret == b.SessionSecret && a.ProxyIP == b.ProxyIP && equal(a.Entra, b.Entra) && equal(a.Google, b.Google)
+	return a.SessionSecret == b.SessionSecret && a.ProxyIP == b.ProxyIP && a.DeveloperEmail == b.DeveloperEmail &&
+		equal(a.Entra, b.Entra) && equal(a.Google, b.Google)
 }
 
 // ProxyMode reports whether operators are authenticated by the proxy at

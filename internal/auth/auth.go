@@ -81,11 +81,13 @@ func SessionFrom(ctx context.Context) (Session, bool) {
 }
 
 // Service runs sign-in for one provider and signs app cookies. In proxy mode
-// (see NewProxyService) it has no provider.
+// (see NewProxyService) and developer mode (see NewDeveloperService) it has
+// no provider.
 type Service struct {
-	provider Provider
-	proxy    bool
-	key      []byte
+	provider       Provider
+	proxy          bool
+	developerEmail string
+	key            []byte
 }
 
 // NewService returns a service for the provider. sessionSecret is empty or
@@ -127,20 +129,25 @@ func ParseSessionSecret(secret string) ([]byte, error) {
 
 // ProviderName is the provider's display name.
 func (s *Service) ProviderName() string {
-	if s.proxy {
+	switch {
+	case s.proxy:
 		return "reverse proxy"
+	case s.developerEmail != "":
+		return "developer mode"
 	}
 	return s.provider.Name()
 }
 
 // HasProviderSignOut reports whether the provider offers a sign-out page.
-func (s *Service) HasProviderSignOut() bool { return !s.proxy && s.provider.SignOutURL() != "" }
+func (s *Service) HasProviderSignOut() bool {
+	return s.provider != nil && s.provider.SignOutURL() != ""
+}
 
 // UserExists checks the provider's directory using the delegated access of
-// the session in ctx. In proxy mode there is no directory, so every user is
-// reported as existing.
+// the session in ctx. In proxy and developer modes there is no directory, so
+// every user is reported as existing.
 func (s *Service) UserExists(ctx context.Context, email string) (bool, error) {
-	if s.proxy {
+	if s.provider == nil {
 		return true, nil
 	}
 	session, ok := SessionFrom(ctx)
