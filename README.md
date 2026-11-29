@@ -2,8 +2,9 @@
 
 The purpose of this program is to provide an easy-to-use GUI  interface to manage human users' access to postgres database instances, using SSO based credentials at all levels.
 
-A good scale of use is if you have beween 1-10 instances, and maybe 3-30 users across all instances
+Intended deployment is as an internal-only tool for sysadmins, not a public facing service. Intended scale is if you have beween 1-10 instances, and maybe 3-30 users across all instances. It will "work" if you have more, but it wont be as pretty.
 
+I wrote this, because I looked around for an easy pre-written tool, but didnt find one.
 I thought this sort of thing would be easier to automate, but then I found out that postgres does not directly support assigning access by SSO Group membership. So I decided to write a simple management GUI.
 
 ![Sample view showing user1@bolthole.com, user2@bolthole.com and different levels of access](samplescreen.png)
@@ -13,7 +14,6 @@ Note that this tool explicitly and exclusively manages users of type "USER@your.
 It manages access via pre-defined roles, and menu driven selection.
 
 ![user modification screen showing dropdown of access levels](modifyuser.png)
-
 
 
 # Security model at database
