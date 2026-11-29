@@ -31,6 +31,8 @@ Add User checks that each new user exists in your Entra directory, using the sig
 
 All three are required, from steps 3 and 4. The app accepts sign-ins only from this tenant.
 
+Optional: add `"audit_blob_container": "https://<account>.blob.core.windows.net/<container>"` to also append every log record, as JSON lines, to one append blob per UTC month (`2026-11.jsonl`) in that container. The app writes with its own identity, so give the app registration the **Storage Blob Data Contributor** role on the container. For tamper-proof storage, set a time-based immutability policy on the container with **Allow protected append writes** turned on. The app writes an `app_start` record at startup and refuses to start if it can't.
+
 Restart the app after changing the `entra` block. Rescan Users does not apply those changes.
 
 Behind a reverse proxy or ingress, the proxy must pass through the original `Host` header and set `X-Forwarded-Proto: https`. Without them, sign-in fails with a redirect URI mismatch. The app requires HTTPS for every hostname except `localhost`.

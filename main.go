@@ -15,6 +15,7 @@ import (
 
 	"golang.org/x/crypto/acme/autocert"
 
+	"bolthole.com/postgres-user-control/internal/audit"
 	"bolthole.com/postgres-user-control/internal/config"
 	"bolthole.com/postgres-user-control/internal/web"
 )
@@ -22,11 +23,19 @@ import (
 func main() {
 	configPath := flag.String("config", config.DefaultPath, "path to the JSON configuration file")
 	flag.Parse()
-	slog.SetDefault(newLogger())
+	slog.SetDefault(newLogger(nil))
 
 	cfg, err := config.Load(*configPath)
 	if err != nil {
 		fatal("load configuration", err)
+	}
+	if cfg.Entra != nil && cfg.Entra.AuditBlobContainer != "" {
+		blob, err := audit.NewAzureBlobHandler(*cfg.Entra)
+		if err != nil {
+			fatal("start audit log", err)
+		}
+		slog.SetDefault(newLogger(blob))
+		slog.Info("audit log enabled", "container", cfg.Entra.AuditBlobContainer)
 	}
 	authService, err := config.NewAuth(cfg)
 	if err != nil {
@@ -98,9 +107,13 @@ func main() {
 }
 
 // newLogger is the one place that decides how app log records are written:
-// key=value text on standard error.
-func newLogger() *slog.Logger {
-	return slog.New(slog.NewTextHandler(os.Stderr, nil))
+// key=value text on standard error, plus audit when it is not nil.
+func newLogger(audit slog.Handler) *slog.Logger {
+	stderr := slog.NewTextHandler(os.Stderr, nil)
+	if audit == nil {
+		return slog.New(stderr)
+	}
+	return slog.New(slog.NewMultiHandler(stderr, audit))
 }
 
 // fatal logs err and exits.

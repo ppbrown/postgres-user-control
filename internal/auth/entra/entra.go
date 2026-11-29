@@ -23,12 +23,23 @@ type Config struct {
 	TenantID     string `json:"tenant_id"`
 	ClientID     string `json:"client_id"`
 	ClientSecret string `json:"client_secret"`
+	// AuditBlobContainer, when set, turns on audit logging to this Azure blob
+	// container, such as https://account.blob.core.windows.net/audit.
+	AuditBlobContainer string `json:"audit_blob_container"`
 }
 
-// Validate checks that all fields are present and the tenant ID is a GUID.
+// Validate checks that the required fields are present, the tenant ID is a
+// GUID, and any audit container URL is an https URL naming a container.
 func (c Config) Validate() error {
 	if !validTenantID(c.TenantID) || c.ClientID == "" || c.ClientSecret == "" {
 		return errors.New("entra.tenant_id, client_id, and client_secret are required")
+	}
+	if c.AuditBlobContainer != "" {
+		u, err := url.Parse(c.AuditBlobContainer)
+		if err != nil || u.Scheme != "https" || u.Host == "" || strings.Trim(u.Path, "/") == "" ||
+			strings.Contains(strings.Trim(u.Path, "/"), "/") || u.RawQuery != "" || u.Fragment != "" {
+			return errors.New("entra.audit_blob_container must be https://<account>.blob.core.windows.net/<container>")
+		}
 	}
 	return nil
 }
