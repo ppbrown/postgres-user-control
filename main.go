@@ -42,6 +42,9 @@ func main() {
 		fatal("authentication configuration", err)
 	}
 	slog.Info("sign-in provider", "provider", authService.ProviderName())
+	if cfg.ProxyIP != "" {
+		slog.Info("accepting requests only from proxy_ip", "proxy_ip", cfg.ProxyIP, "proxy_mode", cfg.ProxyMode())
+	}
 
 	handler, err := web.New(context.Background(), web.Options{Auth: authService, Config: cfg, ConfigPath: *configPath})
 	if err != nil {

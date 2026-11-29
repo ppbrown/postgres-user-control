@@ -17,7 +17,6 @@ For Microsoft Entra:
 ```json
 {
   "user_domain": "your.org",
-  "session_secret": "replace-with-base64url-encoded-32-random-bytes",
   "entra": {
     "tenant_id": "replace-with-tenant-id",
     "client_id": "replace-with-client-id",
@@ -32,7 +31,6 @@ For Google Workspace:
 ```json
 {
   "user_domain": "your.org",
-  "session_secret": "replace-with-base64url-encoded-32-random-bytes",
   "google": {
     "client_id": "replace-with-client-id.apps.googleusercontent.com",
     "client_secret": "replace-with-google-client-secret"

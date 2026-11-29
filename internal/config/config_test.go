@@ -115,6 +115,37 @@ func TestProviderDetection(t *testing.T) {
 			t.Fatalf("hosted_domain = %+v, %v", loaded.Google, err)
 		}
 	})
+	t.Run("proxy mode", func(t *testing.T) {
+		config := validConfig()
+		config.Entra, config.ProxyIP = nil, "10.9.9.5"
+		loaded, err := load(t, config)
+		if err != nil || !loaded.ProxyMode() {
+			t.Fatalf("proxy config = %+v, %v", loaded, err)
+		}
+		service, err := NewAuth(loaded)
+		if err != nil || service.ProviderName() != "reverse proxy" {
+			t.Fatalf("proxy service = %v, %v", service, err)
+		}
+	})
+	t.Run("without session secret", func(t *testing.T) {
+		config := validConfig()
+		config.SessionSecret = ""
+		loaded, err := load(t, config)
+		if err != nil {
+			t.Fatalf("config without session_secret: %v", err)
+		}
+		if _, err := NewAuth(loaded); err != nil {
+			t.Fatalf("service with generated key: %v", err)
+		}
+	})
+	t.Run("proxy ip with sso is not proxy mode", func(t *testing.T) {
+		config := validConfig()
+		config.ProxyIP = "10.9.9.5"
+		loaded, err := load(t, config)
+		if err != nil || loaded.ProxyMode() {
+			t.Fatalf("config = %+v, %v; want SSO with proxy_ip", loaded, err)
+		}
+	})
 	for _, test := range []struct {
 		name   string
 		change func(*Config)
@@ -123,8 +154,9 @@ func TestProviderDetection(t *testing.T) {
 		{"neither", func(c *Config) { c.Entra = nil }, "an entra or google block is required"},
 		{"both", func(c *Config) { c.Google = googleConfig }, "only one identity provider"},
 		{"incomplete google", func(c *Config) { c.Entra, c.Google = nil, &google.Config{ClientID: "id"} }, "google.client_id and client_secret"},
-		{"missing session secret", func(c *Config) { c.SessionSecret = "" }, "session_secret"},
-		{"short session secret", func(c *Config) { c.SessionSecret = "c2hvcnQ" }, "session_secret"},	} {
+		{"short session secret", func(c *Config) { c.SessionSecret = "c2hvcnQ" }, "session_secret"},
+		{"invalid proxy ip", func(c *Config) { c.Entra, c.ProxyIP = nil, "10.0.0.0/8" }, "proxy_ip"},
+		{"invalid monitor ip", func(c *Config) { c.MonitorIP = "node.local" }, "monitor_ip"}} {
 		t.Run(test.name, func(t *testing.T) {
 			config := validConfig()
 			test.change(&config)

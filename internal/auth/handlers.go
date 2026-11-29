@@ -17,8 +17,12 @@ const (
 	SignedOutPath    = "/auth/signed-out"
 )
 
-// Register adds the sign-in, callback, and sign-out routes to mux.
+// Register adds the sign-in, callback, and sign-out routes to mux. Proxy mode
+// has none.
 func (s *Service) Register(mux *http.ServeMux) {
+	if s.proxy {
+		return
+	}
 	mux.HandleFunc("GET /auth/login", s.Login)
 	mux.HandleFunc("GET /auth/callback", s.Callback)
 	mux.HandleFunc("POST /auth/logout", s.Logout)
@@ -27,8 +31,11 @@ func (s *Service) Register(mux *http.ServeMux) {
 
 // RequireLogin passes requests with a valid session to next, with the session
 // in the request context. Other GET requests are sent to sign in; other
-// methods get 401.
+// methods get 401. In proxy mode the session comes from ProxyEmailHeader.
 func (s *Service) RequireLogin(next http.Handler) http.Handler {
+	if s.proxy {
+		return s.requireProxyLogin(next)
+	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if session, ok := s.currentSession(r); ok {
 			next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), sessionContextKey{}, session)))

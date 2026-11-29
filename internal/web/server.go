@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io/fs"
 	"log/slog"
+	"net"
 	"net/http"
 	"sync"
 	"sync/atomic"
@@ -167,7 +168,32 @@ func (a *app) routes() http.Handler {
 	mux.Handle("POST /delete/apply", protected(a.deleteApply))
 	mux.Handle("GET /standard-roles", protected(a.standardRolesPage))
 	mux.Handle("POST /standard-roles/apply", protected(a.standardRolesApply))
-	return securityHeaders(mux)
+	var handler http.Handler = mux
+	if a.config.ProxyIP != "" || a.config.MonitorIP != "" {
+		handler = onlyFromAllowedIPs(net.ParseIP(a.config.ProxyIP), net.ParseIP(a.config.MonitorIP), handler)
+	}
+	return securityHeaders(handler)
+}
+
+// onlyFromAllowedIPs rejects requests whose direct peer is not allowed:
+// /healthz is limited to monitorIP, and every other path to proxyIP. A nil
+// IP leaves its paths open to any address.
+func onlyFromAllowedIPs(proxyIP, monitorIP net.IP, next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		allowed, setting := proxyIP, "proxy_ip"
+		if r.URL.Path == "/healthz" {
+			allowed, setting = monitorIP, "monitor_ip"
+		}
+		if allowed != nil {
+			host, _, err := net.SplitHostPort(r.RemoteAddr)
+			if remote := net.ParseIP(host); err != nil || remote == nil || !remote.Equal(allowed) {
+				slog.Warn("rejected request not from "+setting, "remote", r.RemoteAddr, "path", r.URL.Path)
+				http.Error(w, "Forbidden", http.StatusForbidden)
+				return
+			}
+		}
+		next.ServeHTTP(w, r)
+	})
 }
 
 // contentSecurityPolicy allows only the app's own scripts, styles, and

@@ -6,6 +6,7 @@ package auth
 
 import (
 	"context"
+	"crypto/rand"
 	"encoding/base64"
 	"errors"
 	"time"
@@ -79,23 +80,40 @@ func SessionFrom(ctx context.Context) (Session, bool) {
 	return session, ok
 }
 
-// Service runs sign-in for one provider and signs app cookies.
+// Service runs sign-in for one provider and signs app cookies. In proxy mode
+// (see NewProxyService) it has no provider.
 type Service struct {
 	provider Provider
+	proxy    bool
 	key      []byte
 }
 
-// NewService returns a service for the provider. sessionSecret must be at
-// least 32 random bytes encoded as base64url without padding.
+// NewService returns a service for the provider. sessionSecret is empty or
+// at least 32 random bytes encoded as base64url without padding; see
+// sessionKey.
 func NewService(provider Provider, sessionSecret string) (*Service, error) {
 	if provider == nil {
 		return nil, errors.New("an identity provider is required")
 	}
-	key, err := ParseSessionSecret(sessionSecret)
+	key, err := sessionKey(sessionSecret)
 	if err != nil {
 		return nil, err
 	}
 	return &Service{provider: provider, key: key}, nil
+}
+
+// sessionKey returns the key that signs app cookies and apply plans. An
+// empty secret gets a random key: delegated tokens are held only in memory,
+// so sessions cannot outlive the process anyway.
+func sessionKey(secret string) ([]byte, error) {
+	if secret == "" {
+		key := make([]byte, 32)
+		if _, err := rand.Read(key); err != nil {
+			return nil, err
+		}
+		return key, nil
+	}
+	return ParseSessionSecret(secret)
 }
 
 // ParseSessionSecret decodes and checks a session secret.
@@ -108,14 +126,23 @@ func ParseSessionSecret(secret string) ([]byte, error) {
 }
 
 // ProviderName is the provider's display name.
-func (s *Service) ProviderName() string { return s.provider.Name() }
+func (s *Service) ProviderName() string {
+	if s.proxy {
+		return "reverse proxy"
+	}
+	return s.provider.Name()
+}
 
 // HasProviderSignOut reports whether the provider offers a sign-out page.
-func (s *Service) HasProviderSignOut() bool { return s.provider.SignOutURL() != "" }
+func (s *Service) HasProviderSignOut() bool { return !s.proxy && s.provider.SignOutURL() != "" }
 
 // UserExists checks the provider's directory using the delegated access of
-// the session in ctx.
+// the session in ctx. In proxy mode there is no directory, so every user is
+// reported as existing.
 func (s *Service) UserExists(ctx context.Context, email string) (bool, error) {
+	if s.proxy {
+		return true, nil
+	}
 	session, ok := SessionFrom(ctx)
 	if !ok || session.ID == "" {
 		return false, errors.New("delegated session is unavailable")

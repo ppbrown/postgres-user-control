@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net"
 	"os"
 	"strings"
 
@@ -18,16 +19,25 @@ import (
 // DefaultPath is where the configuration is mounted in a container.
 const DefaultPath = "/run/secrets/postgres-user-control/config.json"
 
-// Config is the whole configuration file. Exactly one of Entra and Google is
-// set; which one is present selects the identity provider.
+// Config is the whole configuration file. At most one of Entra and Google is
+// set; which one is present selects the identity provider. With neither,
+// ProxyIP must be set and the app runs in proxy mode.
 type Config struct {
-	UserDomain    string                  `json:"user_domain"`
-	SessionSecret string                  `json:"session_secret"`
-	Entra         *entra.Config           `json:"entra"`
-	Google        *google.Config          `json:"google"`
-	DummyServers  bool                    `json:"dummy_servers"`
-	Roles         []string                `json:"roles"`
-	Servers       []postgres.ServerConfig `json:"servers"`
+	UserDomain    string         `json:"user_domain"`
+	SessionSecret string         `json:"session_secret"`
+	Entra         *entra.Config  `json:"entra"`
+	Google        *google.Config `json:"google"`
+	// ProxyIP, when set, makes the app accept requests only from this IP
+	// address (except /healthz). Without entra or google, it also enables
+	// proxy mode: the proxy authenticates operators and passes their email
+	// in the X-Forwarded-Email header.
+	ProxyIP string `json:"proxy_ip"`
+	// MonitorIP, when set, makes the app accept /healthz requests only from
+	// this IP address.
+	MonitorIP    string                  `json:"monitor_ip"`
+	DummyServers bool                    `json:"dummy_servers"`
+	Roles        []string                `json:"roles"`
+	Servers      []postgres.ServerConfig `json:"servers"`
 	// SelfSignedCN, when set, makes the app serve HTTPS with a certificate
 	// for this hostname, generated in memory at startup.
 	SelfSignedCN string `json:"self_signed_cn"`
@@ -90,8 +100,25 @@ func (c *Config) validate() error {
 		}
 		c.LetsEncryptHost = strings.ToLower(c.LetsEncryptHost)
 	}
-	if _, err := auth.ParseSessionSecret(c.SessionSecret); err != nil {
-		return err
+	// session_secret is optional: without it, a random key is generated at
+	// startup.
+	if c.SessionSecret != "" {
+		if _, err := auth.ParseSessionSecret(c.SessionSecret); err != nil {
+			return err
+		}
+	}
+	for _, setting := range []struct {
+		name  string
+		value *string
+	}{{"proxy_ip", &c.ProxyIP}, {"monitor_ip", &c.MonitorIP}} {
+		if *setting.value == "" {
+			continue
+		}
+		ip := net.ParseIP(*setting.value)
+		if ip == nil {
+			return errors.New(setting.name + " must be a single IP address such as 10.0.0.5")
+		}
+		*setting.value = ip.String()
 	}
 	switch {
 	case c.Entra != nil && c.Google != nil:
@@ -107,8 +134,10 @@ func (c *Config) validate() error {
 		if err := c.Google.Validate(); err != nil {
 			return err
 		}
+	case c.ProxyIP != "":
+		// Proxy mode: the proxy at ProxyIP authenticates operators.
 	default:
-		return errors.New("configure an identity provider: an entra or google block is required")
+		return errors.New("configure an identity provider: an entra or google block is required, or set proxy_ip")
 	}
 
 	if c.DummyServers {
@@ -158,6 +187,9 @@ func NewProvider(c Config) (auth.Provider, error) {
 
 // NewAuth builds the sign-in service for the configuration.
 func NewAuth(c Config) (*auth.Service, error) {
+	if c.ProxyMode() {
+		return auth.NewProxyService(c.SessionSecret)
+	}
 	provider, err := NewProvider(c)
 	if err != nil {
 		return nil, err
@@ -168,7 +200,13 @@ func NewAuth(c Config) (*auth.Service, error) {
 // SameAuth reports whether two configurations have identical sign-in
 // settings. Sign-in settings cannot change without a restart.
 func SameAuth(a, b Config) bool {
-	return a.SessionSecret == b.SessionSecret && equal(a.Entra, b.Entra) && equal(a.Google, b.Google)
+	return a.SessionSecret == b.SessionSecret && a.ProxyIP == b.ProxyIP && equal(a.Entra, b.Entra) && equal(a.Google, b.Google)
+}
+
+// ProxyMode reports whether operators are authenticated by the proxy at
+// ProxyIP instead of by the app's own SSO.
+func (c Config) ProxyMode() bool {
+	return c.ProxyIP != "" && c.Entra == nil && c.Google == nil
 }
 
 func equal[T comparable](a, b *T) bool {
