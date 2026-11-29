@@ -45,7 +45,7 @@ Required (`roles` and `servers` are not needed when `dummy_servers` is true):
 Optional:
 
 - `session_secret`: at least 32 random bytes, encoded as base64url without padding, as made by the commands in [Generating a session secret](#generating-a-session-secret). It signs the app's session and sign-in cookies, and the reviewed changes between preview and apply. Without it, the app generates a random key at each startup. Sessions don't survive a restart anyway, because sign-in tokens are held only in memory, so there is normally no reason to set it.
-- `self_signed_cn`: serve HTTPS with a self-signed certificate for this hostname, such as `control.your.org`. A new certificate is generated at each startup; its fingerprint is logged.
+- `self_signed_cn`: serve HTTPS with a self-signed certificate for this hostname, such as `control.your.org`. A new certificate is generated at each startup; its fingerprint is logged. The `SELF_SIGNED_CN` environment variable does the same when the file sets none of the three TLS settings; the [Helm chart](helm/README.md) sets it by default.
 - `tls_cert_file`: serve HTTPS with this PEM file, holding the certificate chain followed by the private key (`cat fullchain.pem privkey.pem > tls.pem`). Example: `/run/secrets/postgres-user-control/tls.pem`.
 - `letsencrypt_host`: serve HTTPS with a Let's Encrypt certificate for this hostname, obtained and renewed automatically. See [Let's Encrypt](#lets-encrypt).
 - `dummy_servers`: use built-in fake servers instead of `roles` and `servers`. See [DEVELOPMENT.md](DEVELOPMENT.md).

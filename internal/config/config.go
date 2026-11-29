@@ -19,6 +19,10 @@ import (
 // DefaultPath is where the configuration is mounted in a container.
 const DefaultPath = "/run/secrets/postgres-user-control/config.json"
 
+// SelfSignedCNEnv names the environment variable that supplies
+// self_signed_cn when the file sets no TLS option.
+const SelfSignedCNEnv = "SELF_SIGNED_CN"
+
 // Config is the whole configuration file. At most one of Entra and Google is
 // set; which one is present selects the identity provider. With neither,
 // ProxyIP (proxy mode) or DeveloperEmail (developer mode) must be set.
@@ -71,6 +75,11 @@ func Load(path string) (Config, error) {
 	}
 	if json.Unmarshal(value, &legacy) == nil && legacy.Entra.SessionSecret != "" {
 		return Config{}, errors.New("move entra.session_secret to a top-level session_secret")
+	}
+	// SELF_SIGNED_CN acts as self_signed_cn when the file sets no TLS option,
+	// so a deployment can default to HTTPS without editing the file.
+	if cn := os.Getenv(SelfSignedCNEnv); cn != "" && config.SelfSignedCN == "" && config.TLSCertFile == "" && config.LetsEncryptHost == "" {
+		config.SelfSignedCN = cn
 	}
 	if err := config.validate(); err != nil {
 		return Config{}, err
