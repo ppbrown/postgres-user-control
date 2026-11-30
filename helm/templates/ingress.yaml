@@ -1,35 +1,37 @@
-{{- if .Values.ingress.enabled -}}
+{{- with .Values.ingress.host -}}
+{{- $annotations := $.Values.ingress.annotations | default dict -}}
+{{- if eq (include "puc.scheme" $) "HTTPS" -}}
+{{- $annotations = merge (dict) $annotations (dict "nginx.ingress.kubernetes.io/backend-protocol" "HTTPS") -}}
+{{- end -}}
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
-  name: {{ include "puc.fullname" . }}
+  name: {{ include "puc.fullname" $ }}
   labels:
-    {{- include "puc.labels" . | nindent 4 }}
-  {{- with .Values.ingress.annotations }}
+    {{- include "puc.labels" $ | nindent 4 }}
+  {{- with $annotations }}
   annotations:
     {{- toYaml . | nindent 4 }}
   {{- end }}
 spec:
-  {{- with .Values.ingress.className }}
+  {{- with $.Values.ingress.className }}
   ingressClassName: {{ . }}
   {{- end }}
-  {{- with .Values.ingress.tls }}
   tls:
-    {{- toYaml . | nindent 4 }}
-  {{- end }}
+    - hosts:
+        - {{ . | quote }}
+      {{- with $.Values.ingress.tlsSecret }}
+      secretName: {{ . }}
+      {{- end }}
   rules:
-    {{- range .Values.ingress.hosts }}
-    - host: {{ .host | quote }}
+    - host: {{ . | quote }}
       http:
         paths:
-          {{- range .paths }}
-          - path: {{ .path }}
-            pathType: {{ .pathType }}
+          - path: /
+            pathType: Prefix
             backend:
               service:
                 name: {{ include "puc.fullname" $ }}
                 port:
                   name: http
-          {{- end }}
-    {{- end }}
 {{- end }}

@@ -16,16 +16,12 @@ configSecret: postgres-user-control
 
 tls:
   # Serve HTTPS with a self-signed certificate, generated at each startup,
-  # by setting the SELF_SIGNED_CN environment variable. Ignored when
-  # config.json sets self_signed_cn, tls_cert_file, or letsencrypt_host.
+  # by setting the SELF_SIGNED_CN environment variable. When config.json
+  # sets self_signed_cn, tls_cert_file, or letsencrypt_host, that is used
+  # instead, still over HTTPS. Set to false only for plain HTTP.
   selfSigned: true
   # Hostname for the certificate. Defaults to the Service's cluster DNS name.
   selfSignedCN: ""
-
-# Scheme the app serves on port 8000, used by the readiness check. Defaults
-# to HTTPS when tls.selfSigned is true, otherwise HTTP. Set HTTPS if
-# tls.selfSigned is false but config.json sets a TLS option.
-scheme: ""
 
 # Readiness check on /healthz, which returns 503 when the last PostgreSQL
 # scan failed. If config.json sets monitor_ip, /healthz answers only that
@@ -39,28 +35,17 @@ service:
   annotations: {}
 
 ingress:
-  enabled: false
+  # Set a hostname, such as control.your.org, to create an Ingress for it.
+  host: ""
+  # Ingress class. Empty uses the cluster's default class.
   className: ""
-  # The app serves HTTPS by default (see tls), so add your controller's
-  # backend-protocol annotation, for example
-  # nginx.ingress.kubernetes.io/backend-protocol: HTTPS.
+  # Secret holding the TLS certificate for host. Empty uses the
+  # controller's default certificate.
+  tlsSecret: ""
+  # Extra annotations. When the app serves HTTPS, the chart adds
+  # nginx.ingress.kubernetes.io/backend-protocol: HTTPS itself; other
+  # controllers need their own equivalent here.
   annotations: {}
-  hosts:
-    - host: control.example.com
-      paths:
-        - path: /
-          pathType: Prefix
-  tls: []
-  #  - secretName: control-example-com-tls
-  #    hosts:
-  #      - control.example.com
-
-# Persistent storage for the Let's Encrypt cache at
-# /var/lib/postgres-user-control. Needed only with letsencrypt_host.
-persistence:
-  enabled: false
-  storageClass: ""
-  size: 100Mi
 
 resources: {}
 

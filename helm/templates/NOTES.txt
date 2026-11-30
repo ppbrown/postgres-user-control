@@ -1,8 +1,8 @@
 postgres-user-control reads its configuration from the Secret "{{ .Values.configSecret }}" (key "config.json") in namespace {{ .Release.Namespace }}. The pod will not start until that Secret exists.
 
-{{- if .Values.ingress.enabled }}
+{{- if .Values.ingress.host }}
 
-Open: {{ if .Values.ingress.tls }}https{{ else }}http{{ end }}://{{ (index .Values.ingress.hosts 0).host }}/
+Open: https://{{ .Values.ingress.host }}/
 {{- else }}
 
 To try it locally:

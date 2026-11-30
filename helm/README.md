@@ -4,40 +4,55 @@ This chart runs postgres-user-control in Kubernetes as a single pod, with a Serv
 
 ## Install
 
-1. Write `config.json` as described in [CONFIG.md](../CONFIG.md).
-2. Store it in a Secret named `postgres-user-control` under the key `config.json`, in the namespace you install into. Create it by hand, or sync it from a key vault with External Secrets ([example](../CONFIG.md#example-eso-mapping)):
+Note: These steps use the namespace `postgres-user-control`. To use another, change it in every command.
+
+1. Write a temporary `config.json` as described in [CONFIG.md](../CONFIG.md).
+2. Store its contents in a Secret named `postgres-user-control` under the key `config.json`, in the app's namespace. This can be done by either creating it by hand as shown below...
 
    ```sh
-   kubectl create secret generic postgres-user-control --from-file=config.json
+   NS=postgres-user-control
+   kubectl create namespace $NS 
+   kubectl -n $NS create secret generic $NS --from-file=config.json
    ```
+   
+   ... or via sync from a key vault with External Secrets ([example](../CONFIG.md#example-eso-mapping)):
 
-   The chart never creates this Secret, so the PostgreSQL passwords and client secret don't appear in Helm values.
+  
+
 3. Install the chart:
 
    ```sh
-   helm install postgres-user-control oci://ghcr.io/ppbrown/charts/postgres-user-control -f my-values.yaml
+   #This is a single line
+   helm install -n postgres-user-control postgres-user-control oci://ghcr.io/ppbrown/charts/postgres-user-control -f my-values.yaml
    ```
 
-   This installs the newest chart version. Add `--version <chart version>` to pick a specific one.
+   `-f my-values.yaml` is optional.
 
 ## Settings
 
-All settings, with comments, are in [values.yaml](values.yaml). The ones you are most likely to change:
+All changeable settings are in [values.yaml](values.yaml), with comments.
 
-| Setting | Default | Notes |
-|---|---|---|
-| `image.tag` | `latest` | Set a version such as `1.2.3` to pin a release. |
-| `configSecret` | `postgres-user-control` | Name of the Secret holding `config.json`. |
-| `tls.selfSigned` | `true` | Serve HTTPS with a self-signed certificate generated at each startup, unless `config.json` sets its own TLS option. Set to `false` for plain HTTP. |
-| `tls.selfSignedCN` | Service DNS name | Hostname in the self-signed certificate, such as `control.your.org`. |
-| `scheme` | from `tls.selfSigned` | Scheme for the health check. Set to `HTTPS` only if `tls.selfSigned` is `false` but `config.json` sets a TLS option. |
-| `readinessProbe.enabled` | `true` | Set to `false` when `config.json` sets `monitor_ip`, because `/healthz` then refuses Kubernetes' own checks. |
-| `ingress.enabled` | `false` | While the app serves HTTPS, add your ingress controller's backend-protocol annotation, and don't verify the upstream certificate, since it changes at each restart. The Ingress must pass the original `Host` header and set `X-Forwarded-Proto: https` (see [CONFIG.md](../CONFIG.md#reverse-proxies-and-redirect-uris)). |
-| `persistence.enabled` | `false` | A small volume for the Let's Encrypt cache. Needed only with `letsencrypt_host`. |
+## Ingress
+
+To have the chart create a new Ingress to accept traffic, set its hostname, either with an override values.yaml or directly on the command line as follows:
+
+```sh
+helm install ... --set ingress.host=control.your.org
+```
+
+This Ingress will be set up for ingress-nginx. Register `https://control.your.org/auth/callback` with your SSO provider, as described in [SSO-ENTRA.md](../SSO-ENTRA.md) or [SSO-GOOGLE.md](../SSO-GOOGLE.md).
+
+The IP address to put in DNS is in the ADDRESS column of `kubectl -n postgres-user-control get ingress`.
+
+## Using your own Ingress
+
+- Route to the Service `postgres-user-control`, port 8000.
+- Connect over HTTPS, without verifying the certificate.
+- Make sure it passes the original `Host` header.
 
 ## Behavior
 
 - **One pod only.** Sign-in sessions live in memory, so there is always exactly one replica, and an upgrade stops the old pod before starting the new one. Everyone is signed out on each restart.
 - **Health checks.** Kubernetes sends traffic to the pod only while `/healthz` passes, which needs the last PostgreSQL scan to have succeeded. The pod is restarted only if port 8000 stops answering, so a PostgreSQL outage doesn't cause restarts.
-- **Config changes.** Kubernetes updates the mounted Secret on its own within a minute or two. Press **Rescan Users** to apply server and role changes. Changes to sign-in or TLS settings need a restart: `kubectl rollout restart deployment/postgres-user-control` (with the release name used in step 3).
+- **Config changes.** Kubernetes updates the mounted Secret on its own within a minute or two. Press **Rescan Users** to apply server and role changes. Changes to sign-in or TLS settings need a restart: `kubectl -n postgres-user-control rollout restart deployment/postgres-user-control` (with the release name used in step 3).
 - **Security.** The pod runs as user 65532 with a read-only root filesystem and no Linux capabilities, and it gets no Kubernetes API token.

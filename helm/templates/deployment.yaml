@@ -68,10 +68,10 @@ spec:
             - name: config
               mountPath: /run/secrets/postgres-user-control
               readOnly: true
-            {{- if .Values.persistence.enabled }}
+            # Let's Encrypt cache, used only with letsencrypt_host. Not
+            # persistent: a certificate is requested again after a restart.
             - name: data
               mountPath: /var/lib/postgres-user-control
-            {{- end }}
           {{- with .Values.resources }}
           resources:
             {{- toYaml . | nindent 12 }}
@@ -80,11 +80,9 @@ spec:
         - name: config
           secret:
             secretName: {{ required "configSecret is required" .Values.configSecret }}
-        {{- if .Values.persistence.enabled }}
         - name: data
-          persistentVolumeClaim:
-            claimName: {{ include "puc.fullname" . }}
-        {{- end }}
+          emptyDir:
+            sizeLimit: 10Mi
       {{- with .Values.nodeSelector }}
       nodeSelector:
         {{- toYaml . | nindent 8 }}

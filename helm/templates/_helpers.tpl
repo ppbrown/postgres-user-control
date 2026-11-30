@@ -7,7 +7,7 @@
 {{- end -}}
 
 {{- define "puc.scheme" -}}
-{{- .Values.scheme | default (ternary "HTTPS" "HTTP" .Values.tls.selfSigned) -}}
+{{- ternary "HTTPS" "HTTP" .Values.tls.selfSigned -}}
 {{- end -}}
 
 {{- define "puc.selectorLabels" -}}
