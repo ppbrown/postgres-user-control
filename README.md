@@ -4,6 +4,9 @@
 - [Security model at database](#security-model-at-database)
 - [Security model of app](#security-model-of-app)
 - [Deployment](#deployment)
+  - [The easy way (Helm chart)](#the-easy-way-helm-chart)
+  - [The hard way](#the-hard-way)
+  - [App footprint](#app-footprint)
 
 The purpose of this program is to provide an easy-to-use GUI  interface to manage human users' access to postgres database instances, using SSO based credentials at all levels.
 
@@ -48,17 +51,25 @@ Every signed-in user can manage every PostgreSQL user, so limit who can sign in 
 
 # Deployment
 
-You should normally let CI build the container image from the Dockerfile. The GitHub Actions workflow publishes to `ghcr.io/<owner>/<repo>`, so you can optionally use the container I provided directly.
-(Now viewable in https://github.com/ppbrown/postgres-user-control/pkgs/container/postgres-user-control, aka )
+## The easy way (Helm chart)
 
+A Helm chart is in [helm/](helm/); see [helm/README.md](helm/README.md)
+for the quick-start on how to just use the container image that is auto-built from this repo.
 
- In contrast, the GitLab pipeline would publishes to the project's container registry defined by (`$CI_REGISTRY_IMAGE`). 
+(Now viewable in https://github.com/ppbrown/postgres-user-control/pkgs/container/postgres-user-control)
 
-The app listens on port 8000. It is expected to run in Kubernetes, with its configuration kept in a key vault (such as Azure Key Vault, synced into the cluster as a Secret) and mounted read-only into the pod at `/run/secrets/postgres-user-control/config.json`. The file holds the PostgreSQL passwords and the identity provider's client secret, so it should not be stored in plain text anywhere else. A local configuration file is for development only; see [DEVELOPMENT.md](DEVELOPMENT.md). [CONFIG.md](CONFIG.md) describes the file and shows how to sync it from a key vault.
+## The hard way
 
-A Helm chart is in [helm/](helm/); see [helm/README.md](helm/README.md).
+If you are building your own image, you should normally let CI build the container image from the Dockerfile. The GitHub Actions workflow publishes to `ghcr.io/<owner>/<repo>`
 
-`GET /healthz` returns `200 ok` only after the initial PostgreSQL scan at startup has passed, and from then on reflects the most recent full scan (Rescan Users, or the rescan before each apply): if that scan failed, it returns `503`.
+In contrast, the GitLab pipeline would publishes to the project's container registry defined by (`$CI_REGISTRY_IMAGE`). 
+
+## App footprint
+The app listens on port 8000. It is expected to run in Kubernetes, with its configuration kept in a key vault (such as Azure Key Vault, synced into the cluster as a Secret) and mounted read-only into the pod at `/run/secrets/postgres-user-control/config.json`. The file holds the PostgreSQL passwords and the identity provider's client secret, so it should not be stored in plain text anywhere else. 
+
+[CONFIG.md](CONFIG.md) describes the file and shows how to sync it from a key vault.
+
+The app does support a -config option, but that is intended for development only; see [DEVELOPMENT.md](DEVELOPMENT.md). 
 
 Sign-in tokens are held in memory, so restarting the app signs everyone out.
 
