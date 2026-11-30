@@ -56,3 +56,12 @@ The IP address to put in DNS is in the ADDRESS column of `kubectl -n postgres-us
 - **Health checks.** Kubernetes sends traffic to the pod only while `/healthz` passes, which needs the last PostgreSQL scan to have succeeded. The pod is restarted only if port 8000 stops answering, so a PostgreSQL outage doesn't cause restarts.
 - **Config changes.** Kubernetes updates the mounted Secret on its own within a minute or two. Press **Rescan Users** to apply server and role changes. Changes to sign-in or TLS settings need a restart: `kubectl -n postgres-user-control rollout restart deployment/postgres-user-control` (with the release name used in step 3).
 - **Security.** The pod runs as user 65532 with a read-only root filesystem and no Linux capabilities, and it gets no Kubernetes API token.
+
+## Maintainer note: when the chart is published
+
+[chart.yml](../.github/workflows/chart.yml) pushes the chart to `oci://ghcr.io/<owner>/charts/postgres-user-control` when:
+
+- a push to `main` changes anything under `helm/`, or
+- you run the "Helm chart" workflow manually from the Actions tab.
+
+The published version is `version:` in [Chart.yaml](Chart.yaml). Bump it for each release; publishing the same version again silently replaces it. Version tags (`v*`) don't publish the chart; they only publish the container image.
