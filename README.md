@@ -4,6 +4,7 @@
   - [Requirements](#requirements)
   - [Intended use cases](#intended-use-cases)
 - [Security model at database](#security-model-at-database)
+  - [Predefined roles](#predefined-roles)
 - [Security model of app](#security-model-of-app)
   - [Audit logs for the app](#audit-logs-for-the-app)
 - [Deployment](#deployment)
@@ -55,6 +56,12 @@ If they happen to have acquired service-account credentials... they still wont b
 Also, when then app creates the users at the postgres level, it creates them with
 
 >SET log_statement = 'all'
+
+## Predefined roles
+
+The app ships with certain known pre-defined roles to assign to users, which it can create itself if needed. However, its configuration allows for flexibility to use additional roles local to your site. 
+
+To use those roles, you would need to either have some other means of creating them in the database, or modify the code to augment the currently known standard roles. (Yay open source!)
 
 # Security model of app
 
