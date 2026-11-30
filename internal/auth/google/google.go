@@ -107,6 +107,14 @@ func (p *Provider) oauthConfig(redirectURL string) *oauth2.Config {
 		"openid", "email", "profile", directoryScope)
 }
 
+func (p *Provider) refresh(ctx context.Context, refreshToken string) (*oauth2.Token, error) {
+	token, err := oidc.Refresh(ctx, p.http, p.oauthConfig(""), refreshToken)
+	if err != nil {
+		return nil, fmt.Errorf("Google token refresh failed: %w", err)
+	}
+	return token, nil
+}
+
 func (p *Provider) Exchange(ctx context.Context, request auth.ExchangeRequest) (auth.Identity, error) {
 	token, err := oidc.Exchange(ctx, p.http, p.oauthConfig(request.RedirectURL), request.Code, request.Verifier)
 	if err != nil {

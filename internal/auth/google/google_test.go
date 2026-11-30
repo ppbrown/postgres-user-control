@@ -142,7 +142,7 @@ func TestExchange(t *testing.T) {
 	}
 }
 
-func TestDirectoryLookup(t *testing.T) {
+func TestUserLookup(t *testing.T) {
 	provider := testProvider(t)
 	refreshed := false
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

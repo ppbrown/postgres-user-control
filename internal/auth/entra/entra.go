@@ -100,6 +100,16 @@ func (p *Provider) oauthConfig(redirectURL string) *oauth2.Config {
 		"openid", "profile", "email", "offline_access", graphScope)
 }
 
+// refresh sends no scope, so the new tokens carry the scopes consented at
+// sign-in; scope is optional on Entra's refresh_token grant.
+func (p *Provider) refresh(ctx context.Context, refreshToken string) (*oauth2.Token, error) {
+	token, err := oidc.Refresh(ctx, p.http, p.oauthConfig(""), refreshToken)
+	if err != nil {
+		return nil, fmt.Errorf("Microsoft Graph token refresh failed: %w", err)
+	}
+	return token, nil
+}
+
 func (p *Provider) Exchange(ctx context.Context, request auth.ExchangeRequest) (auth.Identity, error) {
 	token, err := oidc.Exchange(ctx, p.http, p.oauthConfig(request.RedirectURL), request.Code, request.Verifier)
 	if err != nil {

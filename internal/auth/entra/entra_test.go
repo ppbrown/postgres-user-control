@@ -207,7 +207,7 @@ func TestTokenExchangeFailure(t *testing.T) {
 	}
 }
 
-func TestDelegatedGraphUserLookup(t *testing.T) {
+func TestUserLookup(t *testing.T) {
 	provider := testProvider(t)
 	graph := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("Authorization") != "Bearer graph-access-token" {
@@ -234,7 +234,7 @@ func TestDelegatedGraphUserLookup(t *testing.T) {
 	}
 }
 
-func TestDelegatedGraphTokenRefresh(t *testing.T) {
+func TestUserLookupTokenRefresh(t *testing.T) {
 	provider := testProvider(t)
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
