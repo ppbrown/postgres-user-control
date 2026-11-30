@@ -1,15 +1,11 @@
 {{- with .Values.ingress.host -}}
-{{- $annotations := $.Values.ingress.annotations | default dict -}}
-{{- if eq (include "puc.scheme" $) "HTTPS" -}}
-{{- $annotations = merge (dict) $annotations (dict "nginx.ingress.kubernetes.io/backend-protocol" "HTTPS") -}}
-{{- end -}}
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
   name: {{ include "puc.fullname" $ }}
   labels:
     {{- include "puc.labels" $ | nindent 4 }}
-  {{- with $annotations }}
+  {{- with $.Values.ingress.annotations }}
   annotations:
     {{- toYaml . | nindent 4 }}
   {{- end }}

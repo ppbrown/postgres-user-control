@@ -1,0 +1,11 @@
+{{- /* Lets Traefik connect to the app's self-signed HTTPS certificate. */ -}}
+{{- if and .Values.ingress.host (eq (include "puc.scheme" .) "HTTPS") -}}
+apiVersion: traefik.io/v1alpha1
+kind: ServersTransport
+metadata:
+  name: {{ include "puc.fullname" . }}
+  labels:
+    {{- include "puc.labels" . | nindent 4 }}
+spec:
+  insecureSkipVerify: true
+{{- end }}

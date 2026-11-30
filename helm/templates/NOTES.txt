@@ -1,13 +1,24 @@
+{{- /* Helm renders this file and prints it after install/upgrade.
+  The filename is fixed by Helm. */ -}}
 postgres-user-control reads its configuration from the Secret "{{ .Values.configSecret }}" (key "config.json") in namespace {{ .Release.Namespace }}. The pod will not start until that Secret exists.
 
 {{- if .Values.ingress.host }}
 
-Open: https://{{ .Values.ingress.host }}/
+Point DNS for {{ .Values.ingress.host }} at the Ingress's IP address, shown in the ADDRESS column of:
+  kubectl -n {{ .Release.Namespace }} get ingress {{ include "puc.fullname" . }}
+(It can take a minute or two to appear.)
+On desktop Kubernetes (Rancher Desktop, Docker Desktop, k3d, kind), use 127.0.0.1 instead.
+
+If you are using SSO, then also remember to add an allowed callback of 
+https://{{ .Values.ingress.host }}/auth/callback
+
+Then open: https://{{ .Values.ingress.host }}/
+
+Register https://{{ .Values.ingress.host }}/auth/callback with your sign-in provider.
 {{- else }}
 
-To try it locally:
+To create a direct tunnel to check the service, you may use:
   kubectl -n {{ .Release.Namespace }} port-forward svc/{{ include "puc.fullname" . }} 8000:{{ .Values.service.port }}
   then open {{ include "puc.scheme" . | lower }}://localhost:8000/
-{{- end }}
 
-Register https://<host>/auth/callback with your sign-in provider for each hostname people will use.
+{{- end }}

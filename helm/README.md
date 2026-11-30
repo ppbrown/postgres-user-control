@@ -40,7 +40,7 @@ To have the chart create a new Ingress to accept traffic, set its hostname, eith
 helm install ... --set ingress.host=control.your.org
 ```
 
-This Ingress will be set up for ingress-nginx. Register `https://control.your.org/auth/callback` with your SSO provider, as described in [SSO-ENTRA.md](../SSO-ENTRA.md) or [SSO-GOOGLE.md](../SSO-GOOGLE.md).
+This Ingress is set up for Traefik, the default in k3s, RKE2, and Rancher Desktop. Other ingress controllers need the steps in [Using your own Ingress](#using-your-own-ingress). Register `https://control.your.org/auth/callback` with your SSO provider, as described in [SSO-ENTRA.md](../SSO-ENTRA.md) or [SSO-GOOGLE.md](../SSO-GOOGLE.md).
 
 The IP address to put in DNS is in the ADDRESS column of `kubectl -n postgres-user-control get ingress`.
 

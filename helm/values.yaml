@@ -42,9 +42,9 @@ ingress:
   # Secret holding the TLS certificate for host. Empty uses the
   # controller's default certificate.
   tlsSecret: ""
-  # Extra annotations. When the app serves HTTPS, the chart adds
-  # nginx.ingress.kubernetes.io/backend-protocol: HTTPS itself; other
-  # controllers need their own equivalent here.
+  # Extra annotations. The chart is set up for Traefik: when the app serves
+  # HTTPS, it annotates the Service and adds a ServersTransport so Traefik
+  # connects over HTTPS without verifying the self-signed certificate.
   annotations: {}
 
 resources: {}
