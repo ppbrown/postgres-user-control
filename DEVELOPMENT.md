@@ -71,7 +71,7 @@ go vet ./...
 
 # GitHub CI actions
 
-GitHub Actions ([.github/workflows/ci.yml](.github/workflows/ci.yml)) runs vet, tests, and compilation on pull requests and on pushes to `main` and `v*` tags. For pushes and manual runs it then publishes `ghcr.io/<owner>/<repo>:<ref>-<run id>-<commit sha>`. A `v1.2.3` tag also publishes `1.2.3`, `1.2`, and `latest`. It authenticates with the built-in `GITHUB_TOKEN`, so no secrets are needed.
+GitHub Actions ([.github/workflows/ci.yml](.github/workflows/ci.yml)) runs vet, tests, and compilation on pull requests and on pushes to `main` and `v*` tags. For `v*` tags only, it then publishes `ghcr.io/<owner>/<repo>:<tag>-<run id>-<commit sha>`, plus `1.2.3`, `1.2`, and `latest` for a `v1.2.3` tag. It authenticates with the built-in `GITHUB_TOKEN`, so no secrets are needed.
 
 # GitLab CI actions
 
