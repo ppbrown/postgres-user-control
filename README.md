@@ -5,7 +5,7 @@
   - [Intended use cases](#intended-use-cases)
 - [Security model at database](#security-model-at-database)
 - [Security model of app](#security-model-of-app)
-  - [Audit logs](#audit-logs)
+  - [Audit logs for the app](#audit-logs-for-the-app)
 - [Deployment](#deployment)
   - [The easy way (Helm chart)](#the-easy-way-helm-chart)
   - [The hard way](#the-hard-way)
@@ -52,6 +52,10 @@ eg:
 The benefit of the blocks is to allow developers, etc. to be able to access the database using their unique non-repudiatable id only.
 If they happen to have acquired service-account credentials... they still wont be able to use them from their workstations.
 
+Also, when then app creates the users at the postgres level, it creates them with
+
+>SET log_statement = 'all'
+
 # Security model of app
 
 There are multiple ways to potentially deploy the app. One way is to put it behind a proxy that only lets authorized users through, so the proxy is ultimately the security gate responsible. Set `proxy_ip` and leave out the `entra` and `google` blocks to use this mode; see [CONFIG.md](CONFIG.md#proxy-mode)
@@ -63,7 +67,7 @@ It may be reasonably secure to use the integrated SSO so long as it is only reac
 
 Anyone who can reach the app, can then manage every PostgreSQL human user, so limit who can sign in at the provider.
 
-## Audit logs
+## Audit logs for the app
 
 For every database affecting operation, it logs the admin user requesting it, and which user on which dbs is affected.
 
