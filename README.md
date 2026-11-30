@@ -1,8 +1,11 @@
 # PostgreSQL user control
 
 - [PostgreSQL user control](#postgresql-user-control)
+  - [Requirements](#requirements)
+  - [Intended use cases](#intended-use-cases)
 - [Security model at database](#security-model-at-database)
 - [Security model of app](#security-model-of-app)
+  - [Audit logs](#audit-logs)
 - [Deployment](#deployment)
   - [The easy way (Helm chart)](#the-easy-way-helm-chart)
   - [The hard way](#the-hard-way)
@@ -10,7 +13,15 @@
 
 The purpose of this program is to provide an easy-to-use GUI  interface to manage human users' access to postgres database instances, using SSO based credentials at all levels.
 
-Intended deployment is as an internal-only tool for sysadmins, not a public facing service. Intended scale is if you have beween 1-10 instances, and maybe 3-30 users across all instances. It will "work" if you have more, but it wont be as pretty.
+## Requirements
+
+* One or more Postgres database instances
+* An SSO provider
+* Somewhere to run this application, that can connect to the databases (presumably in kubernetes or similar)
+
+## Intended use cases
+
+Intended use is as an internal-only tool for sysadmins, not a public facing service. Intended scale is if you have beween 1-10 instances, and maybe 3-30 users across all instances. It will "work" if you have more, but it wont be as pretty.
 
 I wrote this, because I looked around for an easy pre-written tool, but didnt find one.
 I thought this sort of thing would be easier to automate, but then I found out that postgres does not directly support assigning access by SSO Group membership. So I decided to write a simple management GUI.
@@ -25,10 +36,12 @@ It manages access via pre-defined roles, and menu driven selection.
 
 
 # Security model at database
-Human users are expected to log in to PostgreSQL using their standard email address and password. You will need to modify postgres's `pg_hba.conf` file to have a line like
+The two components of security are authentication and authorization. My app handles tweaking the authorization of each user (by creating or modifying existing postgres-level accounts for them). However, it cannot (and should not) directly handle the authentication part.
+That is desired to be done via LDAP lookups.
+
+Because of this, human users are expected to log in to PostgreSQL using their standard email address and password. You will need to modify postgres's `pg_hba.conf` file to have a line like
 
     host    all       /^.+@your\.domain$    10.0.0.0/8   ldap ldapserver=ldap.your.domain ldapprefix="" ldapsuffix=""
-
 
 You will probably also want to BLOCK non-ldap logins from all except designated app server networks.
 eg:
@@ -36,18 +49,25 @@ eg:
     host    all       all                   10.9.9.0/24   scram-sha-256
     host    all       all                   0.0.0.0/0     reject
 
+The benefit of the blocks is to allow developers, etc. to be able to access the database using their unique non-repudiatable id only.
+If they happen to have acquired service-account credentials... they still wont be able to use them from their workstations.
 
 # Security model of app
 
-There are multiple ways to potentially deploy the app. One way is to put it behind a proxy that only lets authorized users through, so the proxy is ultimately the security gate responsible. (however, for logging purposes, the proxy must send the operator's email address in an `X-Forwarded-Email` header. Set `proxy_ip` and leave out the `entra` and `google` blocks to use this mode; see [CONFIG.md](CONFIG.md#proxy-mode))
+There are multiple ways to potentially deploy the app. One way is to put it behind a proxy that only lets authorized users through, so the proxy is ultimately the security gate responsible. Set `proxy_ip` and leave out the `entra` and `google` blocks to use this mode; see [CONFIG.md](CONFIG.md#proxy-mode)
 
 You may also use the access control limits and SSO built into the app itself. It implements OpenID Connect. That being said:
 **USE THIS CODE AT YOUR OWN RISK**. No liability is assumed, dont blame me if there are security issues with it. Security concious admins should only use this as an internal service behind a firewall, not as a publically facing service.
 
-Include an `entra` block or a `google` block in the configuration; the app uses whichever is present. It builds its sign-in callback URL from the request host and scheme, so register each public URL ending in `/auth/callback` with your provider. For full details of how to configure it for Microsoft Entra SSO or Google SSO, see [SSO-ENTRA.md](SSO-ENTRA.md) or [SSO-GOOGLE.md](SSO-GOOGLE.md).
+It may be reasonably secure to use the integrated SSO so long as it is only reachable internally. Include an `entra` block or a `google` block in the configuration; the app uses whichever is present. Remember to register the URL ending in `/auth/callback` with the SSO provider. For full details of how to configure it for Microsoft Entra SSO or Google SSO, see [SSO-ENTRA.md](SSO-ENTRA.md) or [SSO-GOOGLE.md](SSO-GOOGLE.md).
 
-Every signed-in user can manage every PostgreSQL user, so limit who can sign in at the provider.
+Anyone who can reach the app, can then manage every PostgreSQL human user, so limit who can sign in at the provider.
 
+## Audit logs
+
+For every database affecting operation, it logs the admin user requesting it, and which user on which dbs is affected.
+
+Like most containers, it logs to stdout by default. However, it also supports optionally logging to an Azure blob, if you are using Entra SSO. Logging to Google bucket would be more complicated, but may be added on request (or possibly with a submitted patch)
 
 # Deployment
 
