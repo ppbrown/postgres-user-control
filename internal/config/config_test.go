@@ -281,11 +281,70 @@ func TestSameAuth(t *testing.T) {
 		"provider": func(c *Config) {
 			c.Entra, c.Google = nil, &google.Config{ClientID: "id", ClientSecret: "s", HostedDomain: "your.org"}
 		},
+		"allowed emails": func(c *Config) { c.AllowedEmails = []string{"op@your.org"} },
+		"allowed group":  func(c *Config) { c.AllowedGroup = "22222222-2222-2222-2222-222222222222" },
 	} {
 		changed := validConfig()
 		change(&changed)
 		if SameAuth(base, changed) {
 			t.Errorf("%s change was not detected", name)
 		}
+	}
+}
+
+func TestAllowedEmailsAndGroup(t *testing.T) {
+	const groupID = "22222222-2222-2222-2222-222222222222"
+	googleConfig := func() Config {
+		c := validConfig()
+		c.Entra, c.Google = nil, &google.Config{ClientID: "id", ClientSecret: "secret"}
+		return c
+	}
+	proxyConfig := func() Config {
+		c := validConfig()
+		c.Entra, c.ProxyIP = nil, "10.0.0.5"
+		return c
+	}
+	developerConfig := func() Config {
+		c := validConfig()
+		c.Entra, c.DeveloperEmail, c.DummyServers = nil, "dev@your.org", true
+		return c
+	}
+	tests := []struct {
+		name   string
+		config Config
+		emails []string
+		group  string
+		ok     bool
+	}{
+		{"entra emails", validConfig(), []string{"Op@Your.Org"}, "", true},
+		{"entra group", validConfig(), nil, groupID, true},
+		{"entra group not guid", validConfig(), nil, "admins@your.org", false},
+		{"google emails", googleConfig(), []string{"op@your.org"}, "", true},
+		{"google group", googleConfig(), nil, "admins@your.org", true},
+		{"google group not email", googleConfig(), nil, groupID, false},
+		{"proxy emails", proxyConfig(), []string{"op@your.org"}, "", true},
+		{"proxy group", proxyConfig(), nil, "admins@your.org", false},
+		{"developer emails", developerConfig(), []string{"op@your.org"}, "", false},
+		{"invalid email", validConfig(), []string{"not-an-email"}, "", false},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			test.config.AllowedEmails, test.config.AllowedGroup = test.emails, test.group
+			loaded, err := load(t, test.config)
+			if (err == nil) != test.ok {
+				t.Fatalf("Load() error = %v, want ok %v", err, test.ok)
+			}
+			if err != nil {
+				return
+			}
+			for _, email := range loaded.AllowedEmails {
+				if email != strings.ToLower(email) {
+					t.Fatalf("allowed email %q was not lowercased", email)
+				}
+			}
+			if _, err := NewAuth(loaded); err != nil {
+				t.Fatalf("NewAuth() error = %v", err)
+			}
+		})
 	}
 }

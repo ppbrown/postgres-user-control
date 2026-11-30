@@ -47,6 +47,7 @@ type Provider struct {
 	tokenURL     string
 	jwksURL      string
 	directoryURL string
+	groupsURL    string
 	http         *http.Client
 	tokens       *oidc.TokenStore
 
@@ -68,6 +69,7 @@ func New(config Config) (*Provider, error) {
 		tokenURL:     "https://oauth2.googleapis.com/token",
 		jwksURL:      "https://www.googleapis.com/oauth2/v3/certs",
 		directoryURL: "https://admin.googleapis.com",
+		groupsURL:    "https://cloudidentity.googleapis.com",
 		http:         oidc.NewHTTPClient(),
 		tokens:       oidc.NewTokenStore(),
 	}, nil
@@ -89,7 +91,11 @@ func (p *Provider) EndSession(sessionID string) { p.tokens.Delete(sessionID) }
 // AuthCodeURL asks for offline access with a consent prompt, so Google always
 // returns a refresh token and the session can outlive the one-hour access token.
 func (p *Provider) AuthCodeURL(request auth.AuthRequest) string {
-	return p.oauthConfig(request.RedirectURL).AuthCodeURL(request.State, oauth2.AccessTypeOffline, oauth2.ApprovalForce,
+	config := p.oauthConfig(request.RedirectURL)
+	if request.GroupCheck {
+		config.Scopes = append(config.Scopes, groupsScope)
+	}
+	return config.AuthCodeURL(request.State, oauth2.AccessTypeOffline, oauth2.ApprovalForce,
 		oauth2.SetAuthURLParam("nonce", request.Nonce), oauth2.SetAuthURLParam("hd", p.config.HostedDomain),
 		oauth2.SetAuthURLParam("code_challenge", request.CodeChallenge), oauth2.SetAuthURLParam("code_challenge_method", "S256"))
 }

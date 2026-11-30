@@ -112,7 +112,11 @@ func (p *Provider) Exchange(ctx context.Context, request auth.ExchangeRequest) (
 	if err != nil {
 		return auth.Identity{}, fmt.Errorf("identity token validation failed: %w", err)
 	}
-	p.tokens.Put(request.SessionID, oidc.TokensFrom(token, request.SessionExpires))
+	tokens := oidc.TokensFrom(token, request.SessionExpires)
+	if _, overage := claims.ClaimNames["groups"]; !overage {
+		tokens.Groups = claims.Groups
+	}
+	p.tokens.Put(request.SessionID, tokens)
 	email := claims.Email
 	if email == "" {
 		email = claims.PreferredUsername
@@ -133,6 +137,10 @@ type idClaims struct {
 	Expires           int64  `json:"exp"`
 	NotBefore         int64  `json:"nbf"`
 	IssuedAt          int64  `json:"iat"`
+	// Groups holds group object IDs when the app registration adds a groups
+	// claim. ClaimNames lists claims Entra left out because they were too large.
+	Groups     []string          `json:"groups"`
+	ClaimNames map[string]string `json:"_claim_names"`
 }
 
 func (p *Provider) validateIDToken(ctx context.Context, token, nonce string) (idClaims, error) {

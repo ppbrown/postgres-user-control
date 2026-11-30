@@ -26,6 +26,9 @@ type fakeProvider struct {
 	lastAuth   AuthRequest
 	lastCode   ExchangeRequest
 	ended      []string
+	inGroup    bool
+	groupErr   error
+	groupAsked int
 }
 
 func (p *fakeProvider) Name() string       { return "Test IdP" }
@@ -46,6 +49,10 @@ func (p *fakeProvider) SessionActive(id string) bool { return p.active[id] }
 func (p *fakeProvider) EndSession(id string)         { p.ended = append(p.ended, id); delete(p.active, id) }
 func (p *fakeProvider) UserExists(context.Context, string, string) (bool, error) {
 	return true, nil
+}
+func (p *fakeProvider) InGroup(context.Context, string, string, string) (bool, error) {
+	p.groupAsked++
+	return p.inGroup, p.groupErr
 }
 
 func newTestService(t *testing.T) (*Service, *fakeProvider) {

@@ -53,6 +53,13 @@ The app validates the ID token's signature, issuer, audience, tenant, and nonce.
 
 Without step 6, everyone in the tenant can sign in, and everyone who signs in can manage every PostgreSQL user.
 
+To limit sign-in in the app's own config instead, use `allowed_emails` or `allowed_group` (see [CONFIG.md](CONFIG.md)). For `allowed_group`:
+
+1. In the Entra admin center, open the group and copy its **Object ID** into `allowed_group`.
+2. In the app registration, under **Token configuration → Add groups claim**, choose **Security groups** (or **All groups** if it is a Microsoft 365 group), and save. The app reads membership from this claim, so it needs no extra Graph permission. Nested group membership counts.
+
+Operators in more than 200 groups don't get the claim, and are refused unless they are also in `allowed_emails`. The app logs why each refused sign-in failed.
+
 ## Troubleshooting
 
 | Symptom | Cause | Fix |
@@ -62,4 +69,5 @@ Without step 6, everyone in the tenant can sign in, and everyone who signs in ca
 | `AADSTS7000222` | The client secret expired | Create a new one (step 4) and restart |
 | `AADSTS700016` | Wrong `client_id`, or the app is registered in another tenant | Step 3 |
 | `AADSTS50105` | Assignment is required and the user isn't assigned | Step 6 |
+| Sign-in fails, and the log says the token has no groups claim | `allowed_group` is set but the groups claim isn't | "Who can sign in", step 2 |
 | `AADSTS65001`, or "Need admin approval" | Consent for `User.ReadBasic.All` hasn't been granted | Step 5 |

@@ -15,6 +15,9 @@ type Tokens struct {
 	RefreshToken   string
 	Expires        time.Time
 	SessionExpires time.Time
+	// Groups, when not nil, are the group IDs the ID token listed at sign-in,
+	// for providers that put them there.
+	Groups []string
 }
 
 // RefreshFunc redeems a refresh token at the provider's token endpoint.
@@ -114,7 +117,7 @@ func (s *TokenStore) AccessToken(ctx context.Context, sessionID string, forceRef
 	}
 	token = Tokens{
 		AccessToken: refreshed.AccessToken, RefreshToken: refreshed.RefreshToken,
-		Expires: refreshed.Expiry, SessionExpires: token.SessionExpires,
+		Expires: refreshed.Expiry, SessionExpires: token.SessionExpires, Groups: token.Groups,
 	}
 
 	s.mu.Lock()

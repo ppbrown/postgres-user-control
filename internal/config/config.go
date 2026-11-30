@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"net"
 	"os"
+	"slices"
 	"strings"
 
 	"bolthole.com/postgres-user-control/internal/auth"
@@ -39,6 +40,12 @@ type Config struct {
 	// MonitorIP, when set, makes the app accept /healthz requests only from
 	// this IP address.
 	MonitorIP string `json:"monitor_ip"`
+	// AllowedEmails and AllowedGroup, when set, limit which authenticated
+	// operators may use the app; an operator matching either is allowed.
+	// AllowedEmails works with entra, google, or proxy mode. AllowedGroup
+	// needs entra (the group's object ID) or google (the group's email).
+	AllowedEmails []string `json:"allowed_emails"`
+	AllowedGroup  string   `json:"allowed_group"`
 	// DeveloperEmail, when set, enables developer mode: every request is
 	// signed in as this email, with no identity provider. It requires
 	// DummyServers.
@@ -144,7 +151,21 @@ func (c *Config) validate() error {
 		if c.Entra != nil || c.Google != nil || c.ProxyIP != "" {
 			return errors.New("developer_email cannot be combined with entra, google, or proxy_ip")
 		}
+		if len(c.AllowedEmails) > 0 || c.AllowedGroup != "" {
+			return errors.New("developer_email cannot be combined with allowed_emails or allowed_group")
+		}
 	}
+	for i, email := range c.AllowedEmails {
+		local, domain, ok := strings.Cut(email, "@")
+		if !ok || local == "" || strings.ContainsAny(local, " \t") || !validDNSName(domain, 1) {
+			return fmt.Errorf("allowed_emails entry %q must be an email address such as user@example.com", email)
+		}
+		c.AllowedEmails[i] = strings.ToLower(email)
+	}
+	if c.AllowedGroup != "" && c.Entra == nil && c.Google == nil {
+		return errors.New("allowed_group requires an entra or google block")
+	}
+	c.AllowedGroup = strings.ToLower(c.AllowedGroup)
 	switch {
 	case c.Entra != nil && c.Google != nil:
 		return errors.New("configure only one identity provider: entra or google")
@@ -152,10 +173,20 @@ func (c *Config) validate() error {
 		if err := c.Entra.Validate(); err != nil {
 			return err
 		}
+		if c.AllowedGroup != "" {
+			if err := entra.ValidGroup(c.AllowedGroup); err != nil {
+				return err
+			}
+		}
 	case c.Google != nil:
 		c.Google.HostedDomain = c.UserDomain
 		if err := c.Google.Validate(); err != nil {
 			return err
+		}
+		if c.AllowedGroup != "" {
+			if err := google.ValidGroup(c.AllowedGroup); err != nil {
+				return err
+			}
 		}
 	case c.ProxyIP != "":
 		// Proxy mode: the proxy at ProxyIP authenticates operators.
@@ -212,23 +243,32 @@ func NewProvider(c Config) (auth.Provider, error) {
 
 // NewAuth builds the sign-in service for the configuration.
 func NewAuth(c Config) (*auth.Service, error) {
-	if c.ProxyMode() {
-		return auth.NewProxyService(c.SessionSecret)
-	}
 	if c.DeveloperEmail != "" {
 		return auth.NewDeveloperService(c.DeveloperEmail, c.SessionSecret)
 	}
-	provider, err := NewProvider(c)
+	var service *auth.Service
+	var err error
+	if c.ProxyMode() {
+		service, err = auth.NewProxyService(c.SessionSecret)
+	} else {
+		var provider auth.Provider
+		if provider, err = NewProvider(c); err != nil {
+			return nil, err
+		}
+		service, err = auth.NewService(provider, c.SessionSecret)
+	}
 	if err != nil {
 		return nil, err
 	}
-	return auth.NewService(provider, c.SessionSecret)
+	service.SetAccess(auth.Access{Emails: c.AllowedEmails, Group: c.AllowedGroup})
+	return service, nil
 }
 
 // SameAuth reports whether two configurations have identical sign-in
 // settings. Sign-in settings cannot change without a restart.
 func SameAuth(a, b Config) bool {
 	return a.SessionSecret == b.SessionSecret && a.ProxyIP == b.ProxyIP && a.DeveloperEmail == b.DeveloperEmail &&
+		a.AllowedGroup == b.AllowedGroup && slices.Equal(a.AllowedEmails, b.AllowedEmails) &&
 		equal(a.Entra, b.Entra) && equal(a.Google, b.Google)
 }
 

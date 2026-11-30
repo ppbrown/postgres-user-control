@@ -94,6 +94,7 @@ func (s *Service) Login(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, s.provider.AuthCodeURL(AuthRequest{
 		RedirectURL: flow.RedirectURL, State: flow.State, Nonce: flow.Nonce,
 		CodeChallenge: base64.RawURLEncoding.EncodeToString(challenge[:]),
+		GroupCheck:    s.access.Group != "",
 	}), http.StatusSeeOther)
 }
 
@@ -128,6 +129,15 @@ func (s *Service) Callback(w http.ResponseWriter, r *http.Request) {
 	if identity.Subject == "" || identity.Email == "" {
 		s.provider.EndSession(session.ID)
 		signInFailure(w, r, "provider did not return a subject and email")
+		return
+	}
+	if allowed, err := s.allowed(r.Context(), session.ID, identity.Email); !allowed {
+		s.provider.EndSession(session.ID)
+		reason := "operator " + identity.Email + " is not in allowed_emails or allowed_group"
+		if err != nil {
+			reason += ": " + err.Error()
+		}
+		signInFailure(w, r, reason)
 		return
 	}
 	session.Subject, session.Email = identity.Subject, identity.Email

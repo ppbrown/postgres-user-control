@@ -27,6 +27,9 @@ type AuthRequest struct {
 	State         string
 	Nonce         string
 	CodeChallenge string // S256 PKCE challenge
+	// GroupCheck reports that InGroup will be called for this sign-in, so
+	// the provider should ask for any access that needs.
+	GroupCheck bool
 }
 
 // ExchangeRequest holds what a provider needs to redeem the authorization code.
@@ -61,6 +64,10 @@ type Provider interface {
 	// UserExists reports whether the directory has a user with this email,
 	// using the session's delegated access.
 	UserExists(ctx context.Context, sessionID, email string) (bool, error)
+	// InGroup reports whether the operator signed in to the session is a
+	// member of group, in the provider's own group naming. It is called right
+	// after Exchange.
+	InGroup(ctx context.Context, sessionID, email, group string) (bool, error)
 }
 
 // Session is the signed content of the session cookie.
@@ -87,6 +94,7 @@ type Service struct {
 	provider       Provider
 	proxy          bool
 	developerEmail string
+	access         Access
 	key            []byte
 }
 

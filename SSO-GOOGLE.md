@@ -53,7 +53,7 @@ Behind a reverse proxy or ingress, the proxy must pass through the original `Hos
 
 ## Scopes the app requests
 
-`openid email profile https://www.googleapis.com/auth/admin.directory.user.readonly`, with offline access so Google returns a refresh token.
+`openid email profile https://www.googleapis.com/auth/admin.directory.user.readonly`, with offline access so Google returns a refresh token. With `allowed_group` set, also `https://www.googleapis.com/auth/cloud-identity.groups.readonly`.
 
 ## What users see
 
@@ -63,7 +63,14 @@ Behind a reverse proxy or ingress, the proxy must pass through the original `Hos
 
 ## Who can sign in
 
-Everyone in the Workspace domain can sign in, and everyone who signs in can manage every PostgreSQL user. Google has no equivalent of Entra's per-app user assignment. If access must be narrower than the whole domain, put the app behind an access proxy.
+Without `allowed_emails` or `allowed_group` (see [CONFIG.md](CONFIG.md)), everyone in the Workspace domain can sign in, and everyone who signs in can manage every PostgreSQL user.
+
+For `allowed_group`, set it to the group's email address, such as `pg-admins@your.org`, then:
+
+1. In the Google Cloud console, under **APIs & Services → Library**, enable **Cloud Identity API**.
+2. In Google Groups, open the group's settings, and under **Who can see members**, include group members (the default is fine).
+
+The app then asks for one more scope at sign-in, `https://www.googleapis.com/auth/cloud-identity.groups.readonly`, and checks the operator's membership with their own access. Only direct members count; members of a nested group do not. If the check fails, the app logs the reason and refuses the sign-in, unless the operator is in `allowed_emails`.
 
 ## Troubleshooting
 
@@ -73,4 +80,5 @@ Everyone in the Workspace domain can sign in, and everyone who signs in can mana
 | The blocked app is named "Project Default Service Account" | The Branding page was never filled in | Step 3 |
 | `Error 400: redirect_uri_mismatch` | The address isn't an authorized redirect URI, or the proxy changed `Host` or the scheme | Step 5, and check the proxy headers |
 | `Error 403: org_internal` | The account is outside the organization that owns the project | Sign in with an account from that organization |
+| Group members are refused, and the log shows a Cloud Identity 403 | The Cloud Identity API is disabled, or members can't see the group's members | "Who can sign in", steps 1 and 2 |
 | Add User fails with HTTP 403 | The Admin SDK API is disabled, or contact sharing is off | Steps 4 and 7 |

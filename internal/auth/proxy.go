@@ -2,6 +2,7 @@ package auth
 
 import (
 	"context"
+	"log/slog"
 	"net/http"
 	"strings"
 )
@@ -43,6 +44,11 @@ func (s *Service) requireProxyLogin(next http.Handler) http.Handler {
 		session, ok := proxySession(r)
 		if !ok {
 			http.Error(w, "Missing or invalid "+ProxyEmailHeader+" header from the proxy.", http.StatusUnauthorized)
+			return
+		}
+		if allowed, _ := s.allowed(r.Context(), session.ID, session.Email); !allowed {
+			slog.Warn("proxy request refused", "reason", "operator "+session.Email+" is not in allowed_emails")
+			http.Error(w, "You are not allowed to use this app.", http.StatusForbidden)
 			return
 		}
 		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), sessionContextKey{}, session)))

@@ -51,6 +51,8 @@ Optional:
 - `dummy_servers`: use built-in fake servers instead of `roles` and `servers`. See [DEVELOPMENT.md](DEVELOPMENT.md).
 - `proxy_ip`: a single IP address, such as `10.9.9.5`. The app then rejects requests from any other address with `403`, except `/healthz`. With no `entra` or `google` block, it also turns on [proxy mode](#proxy-mode).
 - `monitor_ip`: a single IP address, such as `10.9.9.6`. `/healthz` then answers only requests from this address, and returns `403` to all others. Changing it needs a restart.
+- `allowed_emails`: a list of email addresses, such as `["ann@your.org", "bob@your.org"]`. Only these operators may use the app; others are refused at sign-in, or with `403` in proxy mode. Works with `entra`, `google`, or proxy mode. Case doesn't matter.
+- `allowed_group`: one group whose members may use the app. With `entra`, use the group's object ID; with `google`, the group's email address. It requires an `entra` or `google` block, and extra provider setup: see "Who can sign in" in [SSO-ENTRA.md](SSO-ENTRA.md#who-can-sign-in) or [SSO-GOOGLE.md](SSO-GOOGLE.md#who-can-sign-in). When both `allowed_emails` and `allowed_group` are set, an operator in either one may use the app. Neither works with `developer_email`.
 - `developer_email`: an email address, such as `dev@your.org`. For local development only: every request is signed in as this address, with no `entra` or `google` block. It requires `dummy_servers` to be true, and cannot be combined with `entra`, `google`, or `proxy_ip`. Add User does not check the directory. See [DEVELOPMENT.md](DEVELOPMENT.md).
 
 Set at most one of the three TLS settings. Without any, the app serves plain HTTP.
@@ -96,7 +98,7 @@ The operator's delegated access and refresh tokens are kept only in the app's me
 
 ### Reloading
 
-Rescan Users button rereads the config file, rebuilds the configured server connections, and scans every server before replacing the active state. A failed reload or scan keeps the previous state. Changes to `session_secret`, `entra`, `google`, `proxy_ip`, and the TLS settings need a restart; all but the TLS settings are refused on reload.
+Rescan Users button rereads the config file, rebuilds the configured server connections, and scans every server before replacing the active state. A failed reload or scan keeps the previous state. Changes to `session_secret`, `entra`, `google`, `proxy_ip`, `allowed_emails`, `allowed_group`, and the TLS settings need a restart; all but the TLS settings are refused on reload.
 
 ### How roles are shown
 

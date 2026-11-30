@@ -30,6 +30,9 @@ func (testProvider) Exchange(context.Context, auth.ExchangeRequest) (auth.Identi
 }
 func (testProvider) SessionActive(string) bool { return true }
 func (testProvider) EndSession(string)         {}
+func (testProvider) InGroup(context.Context, string, string, string) (bool, error) {
+	return false, errors.New("not used")
+}
 func (testProvider) UserExists(_ context.Context, _, email string) (bool, error) {
 	return !strings.EqualFold(email, "MissingUser@your.org"), nil
 }
